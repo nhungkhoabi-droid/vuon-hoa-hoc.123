@@ -83,7 +83,7 @@ const save=()=>{try{localStorage.setItem('vhh2',JSON.stringify(S))}catch(e){}};
 
 const N=30,NAM=14;
 const tenNV=n=>n<NAM?'Nam '+(n+1):'Nữ '+(n-NAM+1);
-const avatar=n=>`<img src="img/${n}.webp" alt="${tenNV(n)}" loading="lazy">`;
+const avatar=n=>`<img src="${n}.webp" alt="${tenNV(n)}" loading="lazy">`;
 
 function show(id){
  ['pick','home','shop','game'].forEach(x=>$('#'+x).hidden=x!==id);
