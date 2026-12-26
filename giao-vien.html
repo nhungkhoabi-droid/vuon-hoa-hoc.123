@@ -43,6 +43,11 @@ button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:9px 16px;
 </section>
 <section>
 <h2>3. Câu hỏi theo ngày</h2>
+<h3>Tải ngân hàng đề và chia theo ngày</h3>
+<p><label>File Word hoặc PDF (chọn được nhiều file): <input id="tep" type="file" accept=".docx,.pdf" multiple></label></p>
+<textarea id="kho" rows="10" aria-label="Ngân hàng câu hỏi"></textarea>
+<p><label>Bắt đầu từ ngày <input id="batdau" type="date"></label> <label>Chia trong <input id="songay" type="number" value="30" min="1" max="90"> ngày</label> <button id="chia">Chia và lên lịch</button></p>
+<h3>Xem, sửa câu hỏi của một ngày</h3>
 <input id="ngay" type="date" aria-label="Ngày">
 <textarea id="ch" rows="6" placeholder="Mỗi dòng: Câu hỏi | Đáp án đúng | Sai 1 | Sai 2 | Sai 3" aria-label="Câu hỏi"></textarea>
 <button id="luuch">Lưu câu hỏi</button>
@@ -56,6 +61,8 @@ button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:9px 16px;
 <p id="msg" role="status" style="position:sticky;bottom:env(safe-area-inset-bottom,0);background:var(--card);padding:8px;border-radius:8px"></p>
 </main>
 <script type="module">
+import{readFile}from"./nhap-de.js";
+import{writeBatch}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import{getAuth,signInAnonymously,signInWithPopup,GoogleAuthProvider,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import{getFirestore,doc,getDoc,getDocs,setDoc,updateDoc,deleteDoc,collection,query,where}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -102,7 +109,7 @@ async function load(){
 }
 async function loadQ(){
  const qs=(await getDocs(query(col('q'),where('day','==',$('#ngay').value)))).docs;
- const lines=await Promise.all(qs.map(async d=>{const a=(await getDoc(at('key',d.id))).data().a,x=d.data();return[x.text,a,...x.opts.filter(o=>o!==a)].join(' | ')}));
+ const lines=await Promise.all(qs.map(async d=>{const a=(await getDoc(at('key',d.id))).data().a,x=d.data();return[x.text,...(x.opts.length?[a,...x.opts.filter(o=>o!==a)]:['='+a])].join(' | ')}));
  $('#ch').value=lines.join('\n');
 }
 async function board(){
@@ -134,18 +141,63 @@ $('#luuds').onclick=run(async()=>{
  for(const name of add)await setDoc(at('students',String(crypto.getRandomValues(new Uint32Array(1))[0]%900000+100000)),{name,av:null,nick:'',own:[]});
  $('#luuds').dataset.ok='';await load();say('Đã lưu danh sách.');
 });
-$('#luuch').onclick=run(async()=>{
- const day=$('#ngay').value,rows=$('#ch').value.split('\n').filter(x=>x.trim()).map(l=>l.split('|').map(x=>x.trim()));
- const bad=rows.findIndex(p=>p.length!==5||p.some(x=>!x)||new Set(p.slice(1)).size!==4);
- if(bad>=0)return say(`Câu ${bad+1} cần câu hỏi và 4 đáp án khác nhau, cách bằng dấu |`);
- const keep=new Set();
- for(const [text,...o] of rows){
-  let n=0;for(const c of text+o.join())n=(n*31+c.charCodeAt(0))>>>0;
-  const id=day+'-'+n;keep.add(id);
-  await setDoc(at('key',id),{a:o[0]});
-  await setDoc(at('q',id),{day,text,opts:[...o].sort(()=>Math.random()-.5)});
+$('#tep').onchange=async e=>{
+ const files=[...e.target.files];e.target.value='';
+ for(const f of files){
+  say('Đang đọc '+f.name+'...');
+  try{
+   const{rows,skipped}=await readFile(f);
+   $('#kho').value=[$('#kho').value.trim(),...rows].filter(Boolean).join('\n');
+   say(`${f.name}: đọc được ${rows.length} câu (mỗi ý đúng/sai là một câu). ${rows.filter(r=>r.startsWith('??')).length} câu có dấu ?? cần sửa. ${skipped.length?'Bỏ qua câu số '+skipped.join(', ')+'.':''}`);
+  }catch(x){console.error(x);say('Không đọc được '+f.name+': '+x.message);break}
  }
- for(const d of (await getDocs(query(col('q'),where('day','==',day)))).docs)if(!keep.has(d.id))await deleteDoc(d.ref);
+};
+// Một dòng: 4 lựa chọn, đúng/sai, hoặc trả lời ngắn "Câu hỏi | =đáp án"
+function toQ(line){
+ const p=line.split('|').map(x=>x.trim()),[text,a]=p;
+ if(!text||!a||text.startsWith('??')||p.some(x=>!x))return null;
+ if(p.length===2&&a[0]==='='&&a.length>1)return{text,a:a.slice(1).toLowerCase().replace(/\s+/g,'').replace(/,/g,'.'),opts:[]};
+ if(p.length===3&&p.slice(1).sort().join()===['Sai','Đúng'].sort().join())return{text,a,opts:['Đúng','Sai']};
+ if(p.length===5&&new Set(p.slice(1)).size===4)return{text,a,opts:p.slice(1).sort(()=>Math.random()-.5)};
+ return null;
+}
+function readBox(id){
+ const lines=$(id).value.split('\n').filter(x=>x.trim()),rows=lines.map(toQ),i=rows.indexOf(null);
+ if(i>=0){say(`Dòng ${i+1} chưa đúng (còn dấu ??, thiếu đáp án hoặc đáp án trùng): ${lines[i].slice(0,80)}`);return null}
+ return rows;
+}
+async function put(list){
+ for(let i=0;i<list.length;i+=200){
+  const b=writeBatch(db);
+  for(const{day,q}of list.slice(i,i+200)){
+   let n=0;for(const c of q.text+q.a+q.opts.slice().sort().join())n=(n*31+c.charCodeAt(0))>>>0;
+   const id=day+'-'+n;
+   b.set(at('key',id),{a:q.a});
+   b.set(at('q',id),{day,text:q.text,opts:q.opts,tu:new Date(day+'T00:00:00+07:00')});
+  }
+  await b.commit();
+ }
+ return list;
+}
+$('#chia').onclick=run(async()=>{
+ const rows=readBox('#kho'),start=$('#batdau').value,n=+$('#songay').value;
+ if(!rows)return;
+ if(!rows.length||!start||!(n>=1&&n<=90))return say('Cần có câu hỏi, ngày bắt đầu và số ngày từ 1 đến 90.');
+ const days=Array.from({length:n},(_,i)=>new Date(Date.parse(start)+i*864e5).toISOString().slice(0,10));
+ const busy=(await getDocs(query(col('q'),where('day','>=',days[0]),where('day','<=',days[n-1])))).size;
+ if(busy&&!confirm(`Khoảng ngày này đã có ${busy} câu. Vẫn thêm vào?`))return;
+ // Trộn riêng từng loại rồi chia lần lượt để ngày nào cũng có đủ loại
+ const mixed=[4,2,0].flatMap(k=>rows.filter(q=>q.opts.length===k).sort(()=>Math.random()-.5));
+ await put(mixed.map((q,i)=>({day:days[i%n],q})));
+ $('#kho').value='';await loadQ();
+ say(`Đã chia ${rows.length} câu từ ${days[0]} đến ${days[n-1]}.`);
+});
+$('#luuch').onclick=run(async()=>{
+ const day=$('#ngay').value,rows=readBox('#ch');if(!rows)return;
+ const old=(await getDocs(query(col('q'),where('day','==',day)))).docs;
+ const saved=await put(rows.map(q=>({day,q})));
+ const keep=new Set(saved.map(({q})=>{let n=0;for(const c of q.text+q.a+q.opts.slice().sort().join())n=(n*31+c.charCodeAt(0))>>>0;return day+'-'+n}));
+ for(const d of old)if(!keep.has(d.id))await deleteDoc(d.ref);
  say(`Đã đăng ${rows.length} câu cho ngày ${day}.`);
 });
 $('#chep').onclick=()=>navigator.clipboard.writeText(table.map((h,i)=>[i+1,h.name,h.pin,h.gold,h.note].join('\t')).join('\n')).then(()=>say('Đã chép, dán vào Excel.'));

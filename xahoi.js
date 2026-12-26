@@ -3,15 +3,9 @@ const $=s=>document.querySelector(s);
 const el=(tag,text,fn)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(fn)e.onclick=fn;return e};
 const fail=e=>{console.error(e);alert('Chưa thực hiện được, em kiểm tra mạng.')};
 
-// Trò thách đấu: [tên, câu hỏi mẫu, dữ liệu "hỏi|đáp"]
-const pairs=s=>s.split(';').map(x=>x.split('|'));
-const GAMES={
- nt:['Ký hiệu nguyên tố','Ký hiệu của',pairs('Sodium|Na;Potassium|K;Iron|Fe;Copper|Cu;Silver|Ag;Gold|Au;Calcium|Ca;Magnesium|Mg;Aluminium|Al;Zinc|Zn;Lead|Pb;Tin|Sn;Mercury|Hg;Chlorine|Cl;Sulfur|S;Phosphorus|P;Silicon|Si;Barium|Ba;Manganese|Mn;Fluorine|F')],
- loai:['Phân loại hợp chất','Chất này thuộc loại',pairs('HCl|Acid;H2SO4|Acid;HNO3|Acid;H3PO4|Acid;NaOH|Base;KOH|Base;Ca(OH)2|Base;Fe(OH)3|Base;NaCl|Muối;CaCO3|Muối;CuSO4|Muối;KNO3|Muối;CaO|Oxide;SO2|Oxide;Fe2O3|Oxide;CO2|Oxide')],
- ptk:['Phân tử khối','Phân tử khối của',pairs('H2O|18;CO2|44;NaCl|58,5;H2SO4|98;CaCO3|100;NaOH|40;HCl|36,5;NH3|17;CH4|16;SO2|64;KOH|56;CuSO4|160;HNO3|63;Al2O3|102;C2H5OH|46;C6H12O6|180')]};
 const ICONS='😀 😂 🥰 😎 🤔 😢 😡 👍 👏 🙏 💪 🔥 ⭐ 🎉 ❤️ 🧪 ⚗️ 🏆'.split(' ');
 
-export function xaHoi({db,at,col,today,me,info,onGold,show}){
+export function xaHoi({db,at,col,today,me,info,onGold,show,todayQs,check}){
  let P={},F=[],D=[],stops=[],offChat=null,playing=null;
  const pid=()=>me();
  const name=p=>{const x=P[p];return x?.ten?x.ten+(x.n?` (${x.n})`:''):'Bạn chưa cập nhật'};
@@ -70,7 +64,7 @@ export function xaHoi({db,at,col,today,me,info,onGold,show}){
   for(const d of [...D].reverse().slice(0,15)){
    const mine=d.a===pid(),p=mine?d.b:d.a,x=mine?d.sa:d.sb,y=mine?d.sb:d.sa;
    const r=el('div');r.className='tran';
-   r.append(el('b',`${name(p)}, ${GAMES[d.g][0]}, cược ${d.bet} vàng`));
+   r.append(el('b',`${name(p)}, Đố nhanh, cược ${d.bet} vàng`));
    const note=t=>r.append(el('small',t));
    const set=v=>updateDoc(at('duels',d.id),{st:v}).catch(fail);
    if(over(d))note(`Em ${x} điểm, bạn ${y} điểm. ${x>y?'Em thắng!':x<y?'Em thua.':'Hòa, không mất vàng.'}`);
@@ -91,35 +85,48 @@ export function xaHoi({db,at,col,today,me,info,onGold,show}){
   if(!b)return msg.textContent='Em cần kết bạn trước khi thách đấu.';
   if(!Number.isInteger(bet)||bet<10||bet>100)return msg.textContent='Mức cược từ 10 đến 100 vàng.';
   if(info().gold<bet)return msg.textContent='Em không đủ vàng.';
-  try{await addDoc(col('duels'),{u:[pid(),b],a:pid(),b,g:$('#tro').value,bet,st:'moi',day:today(),seed:1+Math.floor(Math.random()*1e9),at:serverTimestamp()});msg.textContent='Đã gửi lời thách đấu.'}catch(e){fail(e)}
+  if(!(await todayQs()).length)return msg.textContent='Thầy cô chưa soạn câu hỏi hôm nay.';
+  try{await addDoc(col('duels'),{u:[pid(),b],a:pid(),b,g:'hn',bet,st:'moi',day:today(),seed:1+Math.floor(Math.random()*1e9),at:serverTimestamp()});msg.textContent='Đã gửi lời thách đấu.'}catch(e){fail(e)}
  };
- for(const k in GAMES){const o=el('option',GAMES[k][0]);o.value=k;$('#tro').append(o)}
  ICONS.forEach(i=>$('#icons').append(el('button',i,()=>{if($('#soan').value.length<198)$('#soan').value+=i})));
 
- // Hai bạn cùng hạt giống nên gặp cùng bộ câu hỏi
+ // Hai bạn cùng hạt giống nên gặp cùng thứ tự câu hỏi, mỗi câu một lần
  async function play(d){
   if(playing)return;playing=d.id;
   const side=d.a===pid()?'a':'b',ref=at('duels',d.id);
-  try{await updateDoc(ref,{['s'+side]:0})}catch(e){playing=null;return fail(e)}
-  let s=d.seed,score=0,left=45;
+  let list;
+  try{
+   list=(await todayQs()).sort((x,y)=>x.id<y.id?-1:1);
+   if(!list.length){playing=null;return alert('Chưa có câu hỏi hôm nay.')}
+   await updateDoc(ref,{['s'+side]:0});
+  }catch(e){playing=null;return fail(e)}
+  let s=d.seed,score=0,n=0,left=90,ended=false,timer;
   const rnd=()=>(s=s*48271%2147483647)/2147483647;
   const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
-  const [,hoi,data]=GAMES[d.g],answers=[...new Set(data.map(x=>x[1]))];
+  list=mix(list).slice(0,10).map(q=>({...q,opts:mix(q.opts)}));
   show('tran');
-  const head=()=>$('#gio').textContent=`Còn ${left} giây, ${score} điểm`;
-  const next=()=>{
-   const [q,a]=data[Math.floor(rnd()*data.length)];
-   $('#cauhoi').textContent=`${hoi} ${q}?`;
-   const box=$('#chon');box.innerHTML='';
-   mix([a,...mix(answers.filter(x=>x!==a)).slice(0,3)]).forEach(o=>box.append(el('button',o,()=>{score=Math.max(0,score+(o===a?1:-1));head();next()})));
-  };
-  head();next();
-  const timer=setInterval(async()=>{
-   left--;head();if(left>0)return;
-   clearInterval(timer);$('#chon').innerHTML='';$('#cauhoi').textContent=`Hết giờ! Em được ${score} điểm.`;
+  const head=()=>$('#gio').textContent=`Còn ${left} giây, đúng ${score}/${list.length}`;
+  const end=async()=>{
+   if(ended)return;ended=true;clearInterval(timer);
+   $('#chon').innerHTML='';$('#cauhoi').textContent=`Xong! Em đúng ${score} câu.`;
    try{await updateDoc(ref,{['s'+side]:score,['f'+side]:true})}catch(e){fail(e)}
    playing=null;
-  },1000);
+  };
+  const next=()=>{
+   const q=list[n++];if(!q)return end();
+   $('#cauhoi').textContent=q.text;
+   const box=$('#chon');box.innerHTML='';
+   const answer=async o=>{
+    if(!o)return;
+    box.querySelectorAll('button').forEach(b=>b.disabled=true);
+    try{const k=await check(q,o);if(ended)return;if(k.right)score++}catch(e){fail(e)}
+    head();next();
+   };
+   if(q.opts.length)q.opts.forEach(o=>box.append(el('button',o,()=>answer(o))));
+   else{const i=el('input');i.placeholder='Nhập đáp án';box.append(i,el('button','Trả lời',()=>answer(i.value.trim())))}
+  };
+  head();next();
+  timer=setInterval(()=>{left--;head();if(left<=0)end()},1000);
  }
 
  return{

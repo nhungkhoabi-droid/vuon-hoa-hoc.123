@@ -52,6 +52,8 @@ input{font:inherit;padding:10px;border-radius:12px;border:2px solid var(--leaf);
 #tin .toi{align-self:flex-end;background:var(--leaf);color:#fff}#tin .ban{align-self:flex-start;background:var(--sky)}
 #icons button{background:var(--card);padding:4px 8px;margin:2px;font-size:1.3rem}
 select,#cuoc{font:inherit;padding:8px;border-radius:12px;max-width:100%}#chon{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#khung{overflow-x:auto;border-radius:16px}#cung{display:block;width:100%;min-width:720px}#cung .toi{fill:#ffd23f99;stroke:#e67e00;stroke-width:5;cursor:pointer}
+#mcchon{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 </style>
 </head>
 <body>
@@ -74,10 +76,17 @@ select,#cuoc{font:inherit;padding:8px;border-radius:12px;max-width:100%}#chon{di
 <p><button id="thay" aria-expanded="false" aria-controls="tu">Thay đồ</button></p>
 <div id="tu" hidden><h2>Tủ quần áo</h2><p id="tumsg" aria-live="polite"></p><div id="tudo" class="row"></div></div>
 <p id="own"></p>
-<button id="play">Chém hoa quả</button> <button id="shopBtn">Cửa hàng</button>
+<button id="menuBtn">Trò chơi</button> <button id="shopBtn">Cửa hàng</button>
 <p><button id="banBtn">Bạn bè</button> <button id="dauBtn">Thách đấu</button></p>
 <p><button id="change">Đổi nhân vật</button></p>
 </section>
+<section id="menu" hidden><button class="ve">Về nhà</button><h2>Trò chơi</h2>
+<p><button id="play">🍉 Chém hoa quả</button></p><p><button id="mcBtn">🌳 Thử thách mê cung</button></p></section>
+<section id="mecung" hidden><button id="mcBack">Quay lại</button><p id="mcmsg" aria-live="polite"></p>
+<div id="hoi" hidden><h2 id="mch"></h2><div id="mcchon"></div></div>
+<div id="khung"><svg id="cung" viewBox="0 0 1344 896" role="img" aria-label="Mê cung"><image href="mecung.webp" width="1344" height="896"/>
+<g fill="#3f9b2f" stroke="#256b1c" stroke-width="3"><circle cx="778" cy="240" r="17"/><circle cx="784" cy="262" r="19"/></g><g id="diem"></g><g id="toi"></g></svg></div>
+<p><button id="lai" hidden>Chơi lại</button></p></section>
 <section id="shop" hidden>
 <div id="tabs" role="tablist"></div><div id="banner"></div><p><span class="gold"></span> <button id="shopBack">Về nhà</button></p>
 <p id="msg" aria-live="polite"></p>
@@ -92,13 +101,14 @@ select,#cuoc{font:inherit;padding:8px;border-radius:12px;max-width:100%}#chon{di
 <section id="chat" hidden><button id="chatBack">Quay lại</button><h2 id="chatten"></h2><div id="tin" aria-live="polite"></div><div id="icons"></div>
 <p><input id="soan" maxlength="200" placeholder="Nhắn cho bạn"> <button id="gui">Gửi</button></p><p><small>Nhắn lịch sự nhé. Thầy cô có thể xem tin nhắn.</small></p></section>
 <section id="dau" hidden><button class="ve">Về nhà</button><h2>Thách đấu</h2><p><span class="gold"></span></p>
-<p><label>Đối thủ <select id="doithu"></select></label></p><p><label>Trò chơi <select id="tro"></select></label></p>
+<p><label>Đối thủ <select id="doithu"></select></label></p><p>Đố nhanh bằng câu hỏi thầy cô soạn hôm nay (tối đa 10 câu, 90 giây).</p>
 <p><label>Cược (10 đến 100) <input id="cuoc" type="number" min="10" max="100" value="10"></label></p>
 <p><button id="moi">Gửi lời thách đấu</button></p><p id="daumsg" aria-live="polite"></p><div id="dsdau"></div></section>
 <section id="tran" hidden><h2 id="gio"></h2><div id="q2"><h2 id="cauhoi"></h2></div><div id="chon"></div><p><button id="xong">Về trang thách đấu</button></p></section>
 </main>
 <script type="module">
 import{xaHoi}from"./xahoi.js";
+import{meCung}from"./mecung.js";
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import{getAuth,signInAnonymously,signInWithPopup,GoogleAuthProvider,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import{getFirestore,doc,getDoc,getDocs,setDoc,updateDoc,deleteDoc,collection,query,where}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -119,18 +129,31 @@ const avatar=n=>`<img src="${n}.webp" alt="${tenNV(n)}" loading="lazy">`;
 
 function show(id){
  if(id!=='chat')XH.leaveChat();
- ['login','pick','home','shop','game','ban','chat','dau','tran'].forEach(x=>$('#'+x).hidden=x!==id);
+ ['login','pick','home','shop','game','ban','chat','dau','tran','menu','mecung'].forEach(x=>$('#'+x).hidden=x!==id);
  document.querySelectorAll('.gold').forEach(e=>e.textContent=S.gold+' vàng');
  if(id==='shop')drawShop();
  if(id==='home'){$('#ten').value=S.name||'';$('#tu').hidden=true;$('#thay').ariaExpanded=false;drawOwn();$('#note').textContent=`Đã trả lời đúng ${S.right} câu. Hôm nay còn ${Q.length} câu.`}
 }
 let PID='',TEN='';
 const spentOf=own=>Object.values(SHOP).flat().filter(x=>own.includes(x[0])).reduce((t,x)=>t+x[3],0);
-const XH=xaHoi({db,at,col,today,show,me:()=>PID,
+const todayQs=async()=>(await getDocs(query(col('q'),where('day','==',today())))).docs.map(d=>({id:d.id,...d.data()}));
+// Lần trả lời đầu tiên mới được ghi và tính vàng, các lần sau chỉ chấm
+async function check(qu,c){
+ if(!qu.opts.length)c=c.toLowerCase().replace(/\s+/g,'').replace(/,/g,'.');
+ const ref=at('students',P,'ans',qu.id),first=!(await getDoc(ref)).exists();
+ if(first)await setDoc(ref,{c});
+ const a=(await getDoc(at('key',qu.id))).data().a,right=a===c;
+ if(first){Q=Q.filter(x=>x.id!==qu.id);if(right){S.right++;S.gold+=10;document.querySelectorAll('.gold').forEach(e=>e.textContent=S.gold+' vàng')}}
+ return{a,right};
+}
+const XH=xaHoi({db,at,col,today,show,todayQs,check,me:()=>PID,
  info:()=>({...S,ten:TEN}),
  onGold:n=>{S.gold=S.right*10-spentOf(S.own||[])+n;document.querySelectorAll('.gold').forEach(e=>e.textContent=S.gold+' vàng')}});
 $('#banBtn').onclick=()=>{show('ban');XH.loadPeople()};
 $('#dauBtn').onclick=()=>{show('dau');XH.draw()};
+$('#menuBtn').onclick=()=>show('menu');
+$('#mcBtn').onclick=()=>{show('mecung');meCung(S.av,todayQs,check).catch(e=>{console.error(e);$('#mcmsg').textContent='Chưa tải được câu hỏi.'})};
+$('#mcBack').onclick=()=>show('menu');
 $('#chatBack').onclick=()=>show('ban');
 $('#xong').onclick=()=>show('dau');
 document.querySelectorAll('.ve').forEach(b=>b.onclick=()=>show('home'));
@@ -209,7 +232,7 @@ function next(){
  lock=false;cur=list.shift();
  if(!cur){$('#q').textContent='Em đã làm hết câu hỏi hôm nay. Mai quay lại nhé!';fruits=[];return}
  $('#q').textContent=cur.text;
- const order=[0,1,2,3].sort(()=>Math.random()-.5);
+ const order=cur.opts.map((_,i)=>i).sort(()=>Math.random()-.5);
  fruits=order.map((a,i)=>({t:cur.opts[a],col:['#ff5a5f','#ff9f1c','#8e5bd9','#2bae66'][i],x:W*(i+.5)/4,y:H+50+i*45,vx:0,vy:0,wait:i*.45}));
 }
 function launch(f){f.y=H+50;f.x=60+Math.random()*(W-120);f.vy=-Math.sqrt(2*260*H*(.6+Math.random()*.3));f.vx=(W/2-f.x)*.15;f.wait=0}
@@ -254,7 +277,7 @@ cv.onpointerdown=e=>{trail=[];slash(e)};
 cv.onpointermove=e=>{if(e.buttons||e.pointerType==='touch')slash(e)};
 $('#play').onclick=()=>{
  show('game');W=cv.clientWidth;H=cv.clientHeight;const d=devicePixelRatio||1;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);
- list=[...Q];last=performance.now();const id=++run;next();requestAnimationFrame(t=>loop(t,id))};
+ list=Q.filter(q=>q.opts.length).sort(()=>Math.random()-.5).slice(0,10);last=performance.now();const id=++run;next();requestAnimationFrame(t=>loop(t,id))};
 $('#back').onclick=()=>{run++;show('home')};
 $('#vao').onclick=async()=>{
  R=$('#lop').value.trim().toUpperCase();P=$('#pin').value.trim();
