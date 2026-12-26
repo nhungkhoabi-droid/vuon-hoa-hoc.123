@@ -22,14 +22,14 @@ button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:9px 16px;
 <body>
 <main>
 <h1>Trang giáo viên</h1>
-<p>Bản thử: dữ liệu chỉ lưu trên máy này, chưa nối với điện thoại học sinh.</p>
+<p><button id="dn">Đăng nhập Google</button></p>
 <section>
 <h2>1. Phòng lớp</h2>
 <input id="lop" placeholder="Tên lớp, ví dụ 12A1" aria-label="Tên lớp">
 <button id="tao">Tạo phòng</button>
 <select id="phong" aria-label="Chọn phòng"></select>
 </section>
-<div id="body">
+<div id="body" hidden>
 <section>
 <h2>2. Danh sách học sinh</h2>
 <textarea id="ds" rows="6" placeholder="Dán từ Excel, mỗi dòng một họ tên (tối đa 48)" aria-label="Danh sách"></textarea>
@@ -44,61 +44,85 @@ button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:9px 16px;
 <section>
 <h2>4. Bảng vàng</h2>
 <div class="wrap"><table id="bang"></table></div>
-<button id="chep">Chép bảng để dán vào Excel</button>
+<button id="tai">Cập nhật bảng</button><button id="chep">Chép bảng để dán vào Excel</button>
 </section>
 </div>
 <p id="msg" role="status" style="position:sticky;bottom:env(safe-area-inset-bottom,0);background:var(--card);padding:8px;border-radius:8px"></p>
 </main>
-<script>
-const $=s=>document.querySelector(s);
-let D={rooms:{},cur:''};
-try{D=JSON.parse(localStorage.getItem('vhh-gv'))||D}catch(e){}
-const save=()=>{try{localStorage.setItem('vhh-gv',JSON.stringify(D))}catch(e){}};
-const say=t=>$('#msg').textContent=t;
-const esc=t=>t.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
-const R=()=>D.rooms[D.cur];
-const rows=()=>[...R().hs].sort((a,b)=>b.gold-a.gold);
-const d=new Date();$('#ngay').value=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
-function loadQ(){$('#ch').value=(R()&&R().q[$('#ngay').value])||''}
-function draw(){
- $('#phong').innerHTML=Object.keys(D.rooms).map(k=>`<option ${k===D.cur?'selected':''}>${esc(k)}</option>`).join('');
- $('#body').hidden=!R();
- if(!R())return say('Tạo phòng cho lớp đầu tiên để bắt đầu.');
- $('#ds').value=R().hs.map(h=>h.name).join('\n');
- $('#bang').innerHTML='<tr><th>Hạng</th><th>Họ tên</th><th>PIN</th><th>Tổng vàng</th></tr>'+rows().map((h,i)=>`<tr><td>${i+1}</td><td>${esc(h.name)}</td><td>${h.pin}</td><td>${h.gold}</td></tr>`).join('');
- loadQ();
+<script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import{getAuth,signInAnonymously,signInWithPopup,GoogleAuthProvider,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import{getFirestore,doc,getDoc,getDocs,setDoc,updateDoc,deleteDoc,collection,query,where}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const app=initializeApp({apiKey:"AIzaSyBwdgBQ0XVsmgU-sekMRjMcDQbYw4mPpSY",authDomain:"vuon-hoa-hoc.firebaseapp.com",projectId:"vuon-hoa-hoc",storageBucket:"vuon-hoa-hoc.firebasestorage.app",messagingSenderId:"1005632565905",appId:"1:1005632565905:web:2a766c43d2517f15c64530"});
+const auth=getAuth(app),db=getFirestore(app);
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const $=s=>document.querySelector(s),say=t=>$('#msg').textContent=t;
+const esc=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const PRICE={ao1:50,ao2:200,g1:30,g2:100,x1:150,x2:400,x3:1000,n1:300,n2:1500,n3:3000};
+let R='',HS=[],table=[];
+const at=(...p)=>doc(db,'rooms',R,...p),col=(...p)=>collection(db,'rooms',R,...p);
+const run=f=>async()=>{try{await f()}catch(e){console.error(e);say('Lỗi: '+e.code+'. Kiểm tra quy tắc Firestore và email giáo viên.')}};
+$('#ngay').value=today();
+$('#dn').onclick=run(()=>signInWithPopup(auth,new GoogleAuthProvider()));
+onAuthStateChanged(auth,u=>{if(u&&u.email)run(async()=>{$('#dn').textContent=u.email;await rooms();say('Đã đăng nhập.')})()});
+async function rooms(){
+ const l=(await getDocs(collection(db,'rooms'))).docs.map(d=>d.id);
+ if(!l.includes(R))R=l[0]||'';
+ $('#phong').innerHTML=l.map(k=>`<option ${k===R?'selected':''}>${esc(k)}</option>`).join('');
+ $('#body').hidden=!R;if(R)await load();
 }
-$('#tao').onclick=()=>{
- const n=$('#lop').value.trim();
- if(!n)return say('Nhập tên lớp trước.');
- if(!D.rooms[n])D.rooms[n]={hs:[],q:{}};
- D.cur=n;$('#lop').value='';save();draw();say('Đang ở phòng '+n+'.');
-};
-$('#phong').onchange=e=>{D.cur=e.target.value;save();draw()};
-$('#luuds').onclick=()=>{
+async function load(){
+ HS=(await getDocs(col('students'))).docs.map(d=>({pin:d.id,...d.data()}));
+ $('#ds').value=HS.map(h=>h.name).join('\n');
+ await loadQ();await board();
+}
+async function loadQ(){
+ const qs=(await getDocs(query(col('q'),where('day','==',$('#ngay').value)))).docs;
+ const lines=await Promise.all(qs.map(async d=>{const a=(await getDoc(at('key',d.id))).data().a,x=d.data();return[x.text,a,...x.opts.filter(o=>o!==a)].join(' | ')}));
+ $('#ch').value=lines.join('\n');
+}
+async function board(){
+ const key={};(await getDocs(col('key'))).forEach(d=>key[d.id]=d.data().a);
+ table=await Promise.all(HS.map(async h=>{
+  let gold=0;(await getDocs(col('students',h.pin,'ans'))).forEach(d=>{if(key[d.id]===d.data().c)gold+=10});
+  const spent=(h.own||[]).reduce((t,i)=>t+(PRICE[i]||0),0);
+  return{...h,gold,note:spent>gold?'Đồ vượt số vàng':(h.own||[]).length+' món'}}));
+ table.sort((a,b)=>b.gold-a.gold);
+ $('#bang').innerHTML='<tr><th>Hạng</th><th>Họ tên</th><th>PIN</th><th>Tổng vàng</th><th>Tài sản</th></tr>'+table.map((h,i)=>`<tr><td>${i+1}</td><td>${esc(h.name)}</td><td>${h.pin}</td><td>${h.gold}</td><td>${h.note}</td></tr>`).join('');
+}
+$('#tao').onclick=run(async()=>{
+ const n=$('#lop').value.trim().toUpperCase();
+ if(!n||n.includes('/'))return say('Tên lớp không được trống hoặc có dấu /');
+ await setDoc(doc(db,'rooms',n),{name:n});R=n;$('#lop').value='';await rooms();say('Đã tạo phòng '+n);
+});
+$('#phong').onchange=run(async()=>{R=$('#phong').value;await load()});
+$('#ngay').onchange=run(loadQ);
+$('#tai').onclick=run(async()=>{await load();say('Đã cập nhật.')});
+$('#luuds').onclick=run(async()=>{
  const names=$('#ds').value.split('\n').map(x=>x.trim()).filter(Boolean);
- if(names.length>48)return say(`Có ${names.length} dòng, mỗi phòng tối đa 48 học sinh.`);
- const old=[...R().hs],used=new Set(old.map(h=>h.pin));
- R().hs=names.map(name=>{
-  const i=old.findIndex(h=>h.name===name);
-  if(i>=0)return old.splice(i,1)[0];
-  let pin;do pin=String(1000+Math.floor(Math.random()*9000));while(used.has(pin));
-  used.add(pin);return{name,pin,gold:0};
- });
- save();draw();say(`Đã lưu ${names.length} học sinh.`);
-};
-$('#ngay').onchange=loadQ;
-$('#luuch').onclick=()=>{
- const lines=$('#ch').value.split('\n').filter(x=>x.trim());
- const bad=lines.findIndex(l=>{const p=l.split('|').map(x=>x.trim());return p.length!==5||p.some(x=>!x)});
- if(bad>=0)return say(`Câu thứ ${bad+1} chưa đủ 5 phần, cách nhau bằng dấu |`);
- R().q[$('#ngay').value]=lines.join('\n');save();say(`Đã lưu ${lines.length} câu.`);
-};
-$('#chep').onclick=()=>{
- const t=['Hạng\tHọ tên\tPIN\tTổng vàng',...rows().map((h,i)=>[i+1,h.name,h.pin,h.gold].join('\t'))].join('\n');
- navigator.clipboard.writeText(t).then(()=>say('Đã chép. Mở Excel và dán.'),()=>say('Máy không cho chép. Hãy bôi đen bảng để chép.'));
-};
-draw();
+ if(names.length>48)return say('Tối đa 48 học sinh.');
+ const old=[...HS],add=[];
+ for(const name of names){const i=old.findIndex(h=>h.name===name);if(i>=0)old.splice(i,1);else add.push(name)}
+ if(old.length&&$('#luuds').dataset.ok!=='1'){$('#luuds').dataset.ok='1';return say(`Sẽ xóa ${old.length} em không còn trong danh sách. Bấm lần nữa để đồng ý.`)}
+ for(const h of old)await deleteDoc(at('students',h.pin));
+ for(const name of add)await setDoc(at('students',String(crypto.getRandomValues(new Uint32Array(1))[0]%900000+100000)),{name,av:null,nick:'',own:[]});
+ $('#luuds').dataset.ok='';await load();say('Đã lưu danh sách.');
+});
+$('#luuch').onclick=run(async()=>{
+ const day=$('#ngay').value,rows=$('#ch').value.split('\n').filter(x=>x.trim()).map(l=>l.split('|').map(x=>x.trim()));
+ const bad=rows.findIndex(p=>p.length!==5||p.some(x=>!x)||new Set(p.slice(1)).size!==4);
+ if(bad>=0)return say(`Câu ${bad+1} cần câu hỏi và 4 đáp án khác nhau, cách bằng dấu |`);
+ const keep=new Set();
+ for(const [text,...o] of rows){
+  let n=0;for(const c of text+o.join())n=(n*31+c.charCodeAt(0))>>>0;
+  const id=day+'-'+n;keep.add(id);
+  await setDoc(at('key',id),{a:o[0]});
+  await setDoc(at('q',id),{day,text,opts:[...o].sort(()=>Math.random()-.5)});
+ }
+ for(const d of (await getDocs(query(col('q'),where('day','==',day)))).docs)if(!keep.has(d.id))await deleteDoc(d.ref);
+ say(`Đã đăng ${rows.length} câu cho ngày ${day}.`);
+});
+$('#chep').onclick=()=>navigator.clipboard.writeText(table.map((h,i)=>[i+1,h.name,h.pin,h.gold,h.note].join('\t')).join('\n')).then(()=>say('Đã chép, dán vào Excel.'));
 </script>
 </body>
 </html>

@@ -20,7 +20,7 @@ button{font-size:1.1rem;border:0;border-radius:16px;padding:10px 22px;background
 button:disabled{opacity:.45}
 button:focus-visible{outline:3px solid var(--gold)}
 #grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 80px}
-#grid small{display:block;font:600 .75rem "Be Vietnam Pro",sans-serif;color:var(--ink)}#grid button[aria-pressed=true] small{color:#4a3200}#grid button{background:var(--card);padding:4px;border:3px solid transparent}
+#grid small{display:block;font:600 .75rem "Be Vietnam Pro",sans-serif;color:var(--ink)}#grid button[aria-pressed=true] small{color:#4a3200}#grid button:disabled{filter:grayscale(1)}#grid button{background:var(--card);padding:4px;border:3px solid transparent}
 #grid button[aria-pressed=true]{border-color:var(--gold);background:#fff3c4}
 svg{width:100%;height:auto;display:block}
 .bar{position:sticky;bottom:env(safe-area-inset-bottom,0);padding:10px}
@@ -47,7 +47,10 @@ input{font:inherit;padding:10px;border-radius:12px;border:2px solid var(--leaf);
 </head>
 <body>
 <main>
-<section id="pick">
+<section id="login"><h1>Vườn Hóa Học</h1>
+<p><input id="lop" placeholder="Lớp, ví dụ 12A1"></p><p><input id="pin" inputmode="numeric" maxlength="6" placeholder="Mã PIN 6 số"></p>
+<p><button id="vao">Vào vườn</button></p><p id="err" role="status"></p></section>
+<section id="pick" hidden>
 <h1>Vườn Hóa Học</h1>
 <p>Chọn nhân vật của em</p>
 <div id="grid"></div>
@@ -67,7 +70,6 @@ input{font:inherit;padding:10px;border-radius:12px;border:2px solid var(--leaf);
 <div id="tabs" role="tablist"></div><div id="banner"></div><p><span class="gold"></span> <button id="shopBack">Về nhà</button></p>
 <p id="msg" aria-live="polite"></p>
 <div id="items"></div>
-<p><button id="test">Nhận 500 vàng để thử</button></p>
 </section>
 <section id="game" hidden>
 <span class="gold"></span> <button id="back">Về nhà</button>
@@ -75,29 +77,46 @@ input{font:inherit;padding:10px;border-radius:12px;border:2px solid var(--leaf);
 <canvas id="c"></canvas>
 </section>
 </main>
-<script>
+<script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import{getAuth,signInAnonymously,signInWithPopup,GoogleAuthProvider,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import{getFirestore,doc,getDoc,getDocs,setDoc,updateDoc,deleteDoc,collection,query,where}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const app=initializeApp({apiKey:"AIzaSyBwdgBQ0XVsmgU-sekMRjMcDQbYw4mPpSY",authDomain:"vuon-hoa-hoc.firebaseapp.com",projectId:"vuon-hoa-hoc",storageBucket:"vuon-hoa-hoc.firebasestorage.app",messagingSenderId:"1005632565905",appId:"1:1005632565905:web:2a766c43d2517f15c64530"});
+const auth=getAuth(app),db=getFirestore(app);
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+
 const $=s=>document.querySelector(s);
-let S={av:null,gold:0,done:[]};
-try{S=JSON.parse(localStorage.getItem('vhh2'))||S}catch(e){}
-const save=()=>{try{localStorage.setItem('vhh2',JSON.stringify(S))}catch(e){}};
+let S={av:null,gold:0,own:[],name:'',right:0,n:0},R='',P='',Q=[];
+const at=(...p)=>doc(db,'rooms',R,...p),col=(...p)=>collection(db,'rooms',R,...p);
+const save=()=>updateDoc(at('students',P),{av:S.av,nick:S.name,own:S.own}).catch(()=>alert('Chưa lưu được, em kiểm tra mạng.'));
 
 const N=30,NAM=14;
 const tenNV=n=>n<NAM?'Nam '+(n+1):'Nữ '+(n-NAM+1);
 const avatar=n=>`<img src="${n}.webp" alt="${tenNV(n)}" loading="lazy">`;
 
 function show(id){
- ['pick','home','shop','game'].forEach(x=>$('#'+x).hidden=x!==id);
+ ['login','pick','home','shop','game'].forEach(x=>$('#'+x).hidden=x!==id);
  document.querySelectorAll('.gold').forEach(e=>e.textContent=S.gold+' vàng');
  if(id==='shop')drawShop();
- if(id==='home'){$('#ten').value=S.name||'';drawOwn();$('#me').innerHTML=avatar(S.av);$('#note').textContent=`Đã trả lời đúng ${S.done.length}/${Q.length} câu`}
+ if(id==='home'){$('#ten').value=S.name||'';drawOwn();$('#me').innerHTML=avatar(S.av);$('#note').textContent=`Đã trả lời đúng ${S.right} câu. Hôm nay còn ${Q.length} câu.`}
 }
 let sel=null;
 for(let i=0;i<N;i++){
  const b=document.createElement('button');b.innerHTML=avatar(i);b.ariaPressed=false;
  b.onclick=()=>{document.querySelectorAll('#grid button').forEach(x=>x.ariaPressed=false);b.ariaPressed=true;sel=i;$('#ok').disabled=false};
  $('#grid').append(b)}
-$('#ok').onclick=()=>{S.av=sel;save();show('home')};
-$('#change').onclick=()=>show('pick');
+$('#ok').onclick=async()=>{
+ if(sel!==S.av){
+  try{await setDoc(at('avatars',String(sel)),{pin:P})}catch(e){alert('Bạn khác đã chọn nhân vật này.');return markTaken()}
+  if(S.av!==null)await deleteDoc(at('avatars',String(S.av))).catch(()=>{});
+  S.av=sel;save()}
+ show('home')};
+async function markTaken(){
+ const t=await getDocs(col('avatars')),b=document.querySelectorAll('#grid button');
+ b.forEach(x=>x.disabled=false);
+ t.forEach(d=>{if(d.data().pin!==P&&b[d.id])b[d.id].disabled=true});
+}
+$('#change').onclick=()=>{markTaken();show('pick')};
 
 // Cửa hàng: sau này thêm img:'do/ten.webp' để thay biểu tượng bằng ảnh thật
 const SHOP={'Trang phục':[['ao1','👕','Áo khoác thể thao',50],['ao2','👘','Lễ phục quý tộc',200]],
@@ -142,21 +161,14 @@ $('#shopBack').onclick=()=>show('home');
 $('#test').onclick=()=>{S.gold+=500;save();show('shop')};
 $('#luu').onclick=()=>{S.name=$('#ten').value.trim();save();$('#note').textContent=S.name?'Đã lưu tên: '+S.name:'Em chưa nhập tên.'};
 
-// Câu hỏi mẫu; đáp án đầu tiên là đáp án đúng
-const Q=[
- ['Công thức của ethyl acetate là?','CH₃COOC₂H₅','CH₃COOCH₃','HCOOC₂H₅','C₂H₅COOH'],
- ['Chất nào là amine?','CH₃NH₂','C₂H₅OH','CH₃CHO','HCOOH'],
- ['Công thức phân tử của glucose?','C₆H₁₂O₆','C₁₂H₂₂O₁₁','C₆H₁₀O₅','C₂H₄O₂'],
- ['Kim loại dẫn điện tốt nhất?','Ag','Cu','Al','Fe'],
- ['Polymer nào điều chế bằng trùng hợp?','PE','Nylon-6,6','Tinh bột','Cellulose']];
 const cv=$('#c'),g=cv.getContext('2d');
 let fruits=[],trail=[],cur=null,list=[],lock=false,run=0,W,H,last;
 function next(){
  lock=false;cur=list.shift();
- if(!cur){$('#q').textContent='Hết lượt. Về nhà xem vàng của em, hoặc chơi lại để ôn (câu đã đúng không cộng thêm).';fruits=[];return}
- $('#q').textContent=cur[0];
+ if(!cur){$('#q').textContent='Em đã làm hết câu hỏi hôm nay. Mai quay lại nhé!';fruits=[];return}
+ $('#q').textContent=cur.text;
  const order=[0,1,2,3].sort(()=>Math.random()-.5);
- fruits=order.map((a,i)=>({t:cur[a+1],ok:a===0,col:['#ff5a5f','#ff9f1c','#8e5bd9','#2bae66'][i],x:W*(i+.5)/4,y:H+50+i*45,vx:0,vy:0,wait:i*.45}));
+ fruits=order.map((a,i)=>({t:cur.opts[a],col:['#ff5a5f','#ff9f1c','#8e5bd9','#2bae66'][i],x:W*(i+.5)/4,y:H+50+i*45,vx:0,vy:0,wait:i*.45}));
 }
 function launch(f){f.y=H+50;f.x=60+Math.random()*(W-120);f.vy=-Math.sqrt(2*260*H*(.6+Math.random()*.3));f.vx=(W/2-f.x)*.15;f.wait=0}
 function loop(t,id){
@@ -182,14 +194,19 @@ function slash(e){
  const f=fruits.find(f=>{if(f.wait>0)return false;const k=Math.max(0,Math.min(1,((f.x-a.x)*dx+(f.y-a.y)*dy)/len));return Math.hypot(a.x+k*dx-f.x,a.y+k*dy-f.y)<46});
  if(!f)return;
  lock=true;fruits=[];
- const i=Q.indexOf(cur);
- if(f.ok){
-  const first=!S.done.includes(i);
-  if(first){S.done.push(i);S.gold+=10;S.total=(S.total||0)+10;save()}
-  $('#q').textContent=first?'Chính xác! +10 vàng':'Chính xác! Câu này đã nhận vàng rồi.';
- }else $('#q').textContent='Chưa đúng. Đáp án là '+cur[1];
+ answer(f.t,cur,run);
+}
+async function answer(c,qu,id){
+ $('#q').textContent='Đang chấm...';
+ try{
+  await setDoc(at('students',P,'ans',qu.id),{c});
+  const a=(await getDoc(at('key',qu.id))).data().a;
+  Q=Q.filter(x=>x!==qu);
+  if(a===c){S.right++;S.gold+=10;$('#q').textContent='Chính xác! +10 vàng'}
+  else $('#q').textContent='Chưa đúng. Đáp án là '+a;
+ }catch(e){$('#q').textContent='Chưa gửi được câu trả lời, em kiểm tra mạng.'}
  document.querySelectorAll('.gold').forEach(x=>x.textContent=S.gold+' vàng');
- const id=run;setTimeout(()=>{if(id===run)next()},1600);
+ setTimeout(()=>{if(id===run)next()},1600);
 }
 cv.onpointerdown=e=>{trail=[];slash(e)};
 cv.onpointermove=e=>{if(e.buttons||e.pointerType==='touch')slash(e)};
@@ -197,8 +214,23 @@ $('#play').onclick=()=>{
  show('game');W=cv.clientWidth;H=cv.clientHeight;const d=devicePixelRatio||1;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);
  list=[...Q];last=performance.now();const id=++run;next();requestAnimationFrame(t=>loop(t,id))};
 $('#back').onclick=()=>{run++;show('home')};
-if(!(S.av<N))S.av=null;
-show(S.av===null?'pick':'home');
+$('#vao').onclick=async()=>{
+ R=$('#lop').value.trim().toUpperCase();P=$('#pin').value.trim();
+ if(!R||!/^\d{6}$/.test(P))return $('#err').textContent='Nhập lớp và đủ 6 số PIN.';
+ $('#err').textContent='Đang vào...';
+ try{
+  const u=auth.currentUser||(await signInAnonymously(auth)).user;
+  await setDoc(at('claims',u.uid),{pin:P});
+  const me=(await getDoc(at('students',P))).data();
+  const ans=await getDocs(col('students',P,'ans')),done=new Set();let right=0;
+  await Promise.all(ans.docs.map(async d=>{done.add(d.id);const k=await getDoc(at('key',d.id));if(k.data()?.a===d.data().c)right++}));
+  Q=(await getDocs(query(col('q'),where('day','==',today())))).docs.map(d=>({id:d.id,...d.data()})).filter(x=>!done.has(x.id));
+  const own=me.own||[],spent=Object.values(SHOP).flat().filter(x=>own.includes(x[0])).reduce((t,x)=>t+x[3],0);
+  S={av:me.av??null,name:me.nick||'',own,right,gold:right*10-spent};
+  $('#err').textContent='';
+  if(S.av===null){await markTaken();show('pick')}else show('home');
+ }catch(e){console.error(e);$('#err').textContent='Không vào được. Kiểm tra lớp, PIN và mạng.'}
+};
 </script>
 </body>
 </html>
