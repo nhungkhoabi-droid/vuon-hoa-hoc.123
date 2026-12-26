@@ -55,17 +55,16 @@ export async function fromPdf(pdf,OPS){
  return out;
 }
 export function parse(chars){
- const text=chars.map(c=>c[0]).join('');
- // chars có thể chứa ký tự 2 đơn vị, nên lập bảng gạch chân theo vị trí chuỗi
- const u=chars.flatMap(([c,x])=>Array(c.length).fill(x));
- const heads=[...text.matchAll(/(?:^|\n)[ \t]*Câu\s*\d+\s*[.:)]/g)],rows=[],skipped=[];
- heads.forEach((h,i)=>{
+ const c=chars.flatMap(([ch,on])=>[...ch].flatMap(x=>Array.from({length:x.length},(_,i)=>[x[i],on])));
+ const text=c.map(x=>x[0]).join(''),u=c.map(x=>x[1]);
+ // Nhận "Câu 1.", "Câu 2:", "Câu 3 (HH1.1 - B):"
+ const heads=[...text.matchAll(/(?:^|\n)[ \t\u00a0]*Câu\s*\d+\s*(\([^)\n]*\))?\s*[.:)]/g)];
+ return heads.map((h,i)=>{
   const start=h.index+h[0].length;
   let body=text.slice(start,heads[i+1]?.index??text.length);
   const stop=body.search(/\n\s*(PHẦN|Phần [IV\d]|-{2,}\s*HẾT|HẾT)/);
   if(stop>=0)body=body.slice(0,stop);
-  const clean=s=>s.replace(/\|/g,'/').replace(/\s+/g,' ').trim();
-  const bad=/\[(HÌNH|CÔNG THỨC)\]/.test(body)?'?? ':'';
+  const tag=h[1]||'',clean=s=>s.replace(/\s+/g,' ').trim();
   const find=(letters,close)=>{
    const marks=[];let from=0;
    for(const L of letters){
@@ -80,22 +79,81 @@ export function parse(chars){
    for(let p=m.at;p<end;p++)if(u[start+p]&&body[p].trim())on=true;
    return{t:clean(body.slice(m.end,end)).replace(/\.$/,''),on};
   });
+  const mark=it=>{
+   if(/\[(HÌNH|CÔNG THỨC)\]/.test(body))it.loi='Có hình hoặc công thức chưa đọc được. Gõ lại rồi xóa chữ trong ngoặc vuông.';
+   return it;
+  };
   const abcd=find('ABCD','[.)]');
   if(abcd.length===4){
-   const q=clean(body.slice(0,abcd[0].at)),opts=read(abcd),right=opts.filter(o=>o.on);
-   const order=right.length===1?[right[0],...opts.filter(o=>o!==right[0])]:opts;
-   return rows.push((right.length===1?bad:'?? ')+[q,...order.map(o=>o.t)].join(' | '));
+   const it={type:'mc',tag,q:clean(body.slice(0,abcd[0].at)),opts:read(abcd)};
+   if(it.opts.filter(o=>o.on).length!==1)it.loi='Cần gạch chân đúng 1 đáp án.';
+   else if(new Set(it.opts.map(o=>o.t)).size!==4)it.loi='Có đáp án bị trùng.';
+   return mark(it);
   }
   const tf=find('abcd','\\)');
   if(tf.length>=2){
-   const stem=clean(body.slice(0,tf[0].at)),list=read(tf),none=!list.some(o=>o.on);
-   return list.forEach(o=>rows.push((none?'?? ':bad)+`${stem} Ý sau đúng hay sai: ${o.t} | `+(o.on?'Đúng | Sai':'Sai | Đúng')));
+   const it={type:'tf',tag,q:clean(body.slice(0,tf[0].at)),opts:read(tf)};
+   if(!it.opts.some(o=>o.on)&&!/\[tất cả sai\]/i.test(it.q))it.loi='Chưa gạch chân ý đúng. Nếu cả câu đều sai, ghi thêm [tất cả sai] cuối câu dẫn.';
+   return mark(it);
   }
-  const short=body.match(/^([\s\S]*?)(?:Đáp án|ĐA)\s*:\s*([^\n]+)/);
-  if(short)return rows.push(bad+clean(short[1])+' | ='+clean(short[2]).replace(/\.$/,''));
-  skipped.push(i+1);
+  const sa=body.match(/^([\s\S]*?)(?:Đáp án|ĐA)\s*:\s*([^\n]+)/);
+  if(sa)return mark({type:'sa',tag,q:clean(sa[1]),ans:clean(sa[2]).replace(/\.$/,'')});
+  return{type:'bad',tag,raw:c.slice(start,start+body.length),loi:'Chưa rõ loại câu: cần A B C D, hoặc a) b), hoặc dòng "Đáp án:".'};
  });
- return{rows,skipped};
+}
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const u_=(s,on)=>on?`<u>${s}</u>`:s;
+export function toHtml(items){
+ return items.map((it,i)=>{
+  let h=`<p><b>Câu ${i+1}${it.tag?' '+esc(it.tag):''}.</b> `;
+  if(it.type==='bad')h+=it.raw.map(([ch,on])=>ch==='\n'?'<br>':u_(esc(ch),on)).join('').replace(/<\/u><u>/g,'');
+  else h+=esc(it.q);
+  h+='</p>';
+  if(it.type==='mc'||it.type==='tf')h+=it.opts.map((o,k)=>`<p class="y">${u_(it.type==='mc'?'ABCD'[k]+'.':'abcd'[k]+')',o.on)} ${esc(o.t)}</p>`).join('');
+  if(it.type==='sa')h+=`<p class="y">Đáp án: ${esc(it.ans)}</p>`;
+  return `<div class="cau">${h}${it.loi?`<p class="loi" contenteditable="false">⚠ ${it.loi}</p>`:''}</div>`;
+ }).join('');
+}
+// Đọc lại nội dung cô đã sửa trong khung, giữ gạch chân và chỉ số
+export function fromDom(root){
+ const out=[],nl=()=>{if(out.length&&out[out.length-1][0]!=='\n')out.push(['\n',false])};
+ const walk=(e,on,map)=>{
+  for(const c of e.childNodes){
+   if(c.nodeType===3){for(const ch of c.nodeValue.replace(/[\r\n]+/g,' '))out.push([map?.[ch]??ch,on]);continue}
+   if(c.nodeType!==1||/(^| )loi( |$)/.test(c.getAttribute('class')||'')||c.nodeName==='STYLE')continue;
+   const t=c.nodeName,block=/^(DIV|P|LI|TR|H\d)$/.test(t);
+   if(t==='BR'){nl();continue}
+   if(block)nl();
+   walk(c,on||t==='U'||/text-decoration[^;]*underline/.test(c.getAttribute('style')||''),t==='SUB'?SUB:t==='SUP'?SUP:map);
+   if(block)nl();
+  }
+ };
+ walk(root,false,null);
+ return out;
+}
+export const norm=s=>s.toLowerCase().replace(/\s+/g,'').replace(/,/g,'.');
+export function toQs(items){
+ return items.flatMap(it=>{
+  if(it.type==='mc')return[{text:it.q,a:it.opts.find(o=>o.on).t,opts:it.opts.map(o=>o.t)}];
+  if(it.type==='sa')return[{text:it.q,a:norm(it.ans),opts:[]}];
+  const stem=it.q.replace(/\s*\[tất cả sai\]/i,'');
+  return it.opts.map(o=>({text:`${stem} Ý sau đúng hay sai: ${o.t}`,a:o.on?'Đúng':'Sai',opts:['Đúng','Sai']}));
+ });
+}
+// Câu đã lưu trên mạng -> dạng hiển thị như Word
+export function fromSaved(list){
+ const out=[];
+ for(const{text,a,opts}of list){
+  const m=opts.length===2&&text.match(/^(.*?) Ý sau đúng hay sai: (.*)$/);
+  if(m){
+   let it=out.find(x=>x.type==='tf'&&x.q===m[1]&&x.opts.length<4);
+   if(!it)out.push(it={type:'tf',q:m[1],opts:[]});
+   it.opts.push({t:m[2],on:a==='Đúng'});
+  }else if(opts.length)out.push({type:'mc',q:text,opts:opts.map(t=>({t,on:t===a}))});
+  else out.push({type:'sa',q:text,ans:a});
+ }
+ for(const it of out)if(it.type==='tf'&&!it.opts.some(o=>o.on))it.q+=' [tất cả sai]';
+ return out;
 }
 export async function readFile(file){
  const data=await file.arrayBuffer();

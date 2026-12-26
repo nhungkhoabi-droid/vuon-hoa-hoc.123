@@ -17,6 +17,8 @@ section{background:var(--card);border-radius:14px;padding:14px;margin:12px 0}
 input,textarea,select{font:inherit;width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);margin:4px 0}
 button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:9px 16px;background:var(--leaf);color:#fff;margin:4px 4px 4px 0;cursor:pointer}
 .wrap{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--line);padding:6px;text-align:left;white-space:nowrap}
+.doc{background:#fff;color:#111;font:17px/1.5 "Times New Roman",serif;border:1px solid #bbb;border-radius:8px;padding:12px 16px;max-height:60vh;min-height:140px;overflow-y:auto;text-align:left}
+.doc p{margin:2px 0}.doc .cau{margin-bottom:14px}.doc .y{padding-left:24px}.doc u{text-decoration-thickness:2px;background:#fff3a3}.doc .loi{color:#b00020;background:#ffe5e8;font:14px system-ui;padding:4px 8px}
 </style>
 </head>
 <body>
@@ -45,11 +47,11 @@ button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:9px 16px;
 <h2>3. Câu hỏi theo ngày</h2>
 <h3>Tải ngân hàng đề và chia theo ngày</h3>
 <p><label>File Word hoặc PDF (chọn được nhiều file): <input id="tep" type="file" accept=".docx,.pdf" multiple></label></p>
-<textarea id="kho" rows="10" aria-label="Ngân hàng câu hỏi"></textarea>
+<div id="kho" class="doc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Ngân hàng câu hỏi"></div>
 <p><label>Bắt đầu từ ngày <input id="batdau" type="date"></label> <label>Chia trong <input id="songay" type="number" value="30" min="1" max="90"> ngày</label> <button id="chia">Chia và lên lịch</button></p>
 <h3>Xem, sửa câu hỏi của một ngày</h3>
 <input id="ngay" type="date" aria-label="Ngày">
-<textarea id="ch" rows="6" placeholder="Mỗi dòng: Câu hỏi | Đáp án đúng | Sai 1 | Sai 2 | Sai 3" aria-label="Câu hỏi"></textarea>
+<div id="ch" class="doc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Câu hỏi của ngày"></div>
 <button id="luuch">Lưu câu hỏi</button>
 </section>
 <section>
@@ -61,7 +63,7 @@ button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:9px 16px;
 <p id="msg" role="status" style="position:sticky;bottom:env(safe-area-inset-bottom,0);background:var(--card);padding:8px;border-radius:8px"></p>
 </main>
 <script type="module">
-import{readFile}from"./nhap-de.js";
+import{readFile,parse,toHtml,toQs,fromDom,fromSaved}from"./nhap-de.js";
 import{writeBatch}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import{getAuth,signInAnonymously,signInWithPopup,GoogleAuthProvider,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -109,8 +111,8 @@ async function load(){
 }
 async function loadQ(){
  const qs=(await getDocs(query(col('q'),where('day','==',$('#ngay').value)))).docs;
- const lines=await Promise.all(qs.map(async d=>{const a=(await getDoc(at('key',d.id))).data().a,x=d.data();return[x.text,...(x.opts.length?[a,...x.opts.filter(o=>o!==a)]:['='+a])].join(' | ')}));
- $('#ch').value=lines.join('\n');
+ const list=await Promise.all(qs.map(async d=>({...d.data(),a:(await getDoc(at('key',d.id))).data().a})));
+ $('#ch').innerHTML=toHtml(fromSaved(list));
 }
 async function board(){
  const key={};(await getDocs(col('key'))).forEach(d=>key[d.id]=d.data().a);
@@ -146,25 +148,17 @@ $('#tep').onchange=async e=>{
  for(const f of files){
   say('Đang đọc '+f.name+'...');
   try{
-   const{rows,skipped}=await readFile(f);
-   $('#kho').value=[$('#kho').value.trim(),...rows].filter(Boolean).join('\n');
-   say(`${f.name}: đọc được ${rows.length} câu (mỗi ý đúng/sai là một câu). ${rows.filter(r=>r.startsWith('??')).length} câu có dấu ?? cần sửa. ${skipped.length?'Bỏ qua câu số '+skipped.join(', ')+'.':''}`);
+   const all=[...parse(fromDom($('#kho'))),...await readFile(f)];
+   $('#kho').innerHTML=toHtml(all);
+   say(`Có ${all.length} câu trong khung, ${all.filter(x=>x.loi).length} câu cần sửa (đánh dấu ⚠ màu đỏ).`);
   }catch(x){console.error(x);say('Không đọc được '+f.name+': '+x.message);break}
  }
 };
-// Một dòng: 4 lựa chọn, đúng/sai, hoặc trả lời ngắn "Câu hỏi | =đáp án"
-function toQ(line){
- const p=line.split('|').map(x=>x.trim()),[text,a]=p;
- if(!text||!a||text.startsWith('??')||p.some(x=>!x))return null;
- if(p.length===2&&a[0]==='='&&a.length>1)return{text,a:a.slice(1).toLowerCase().replace(/\s+/g,'').replace(/,/g,'.'),opts:[]};
- if(p.length===3&&p.slice(1).sort().join()===['Sai','Đúng'].sort().join())return{text,a,opts:['Đúng','Sai']};
- if(p.length===5&&new Set(p.slice(1)).size===4)return{text,a,opts:p.slice(1).sort(()=>Math.random()-.5)};
- return null;
-}
 function readBox(id){
- const lines=$(id).value.split('\n').filter(x=>x.trim()),rows=lines.map(toQ),i=rows.indexOf(null);
- if(i>=0){say(`Dòng ${i+1} chưa đúng (còn dấu ??, thiếu đáp án hoặc đáp án trùng): ${lines[i].slice(0,80)}`);return null}
- return rows;
+ const items=parse(fromDom($(id))),bad=items.filter(x=>x.loi).length;
+ if(!items.length&&$(id).textContent.trim()){say('Mỗi câu cần bắt đầu bằng "Câu 1."');return null}
+ if(bad){$(id).innerHTML=toHtml(items);$(id).querySelector('.loi').scrollIntoView({block:'center'});say(`Còn ${bad} câu cần sửa (đánh dấu ⚠).`);return null}
+ return toQs(items).map(q=>({...q,opts:q.opts.length===4?[...q.opts].sort(()=>Math.random()-.5):q.opts}));
 }
 async function put(list){
  for(let i=0;i<list.length;i+=200){
@@ -189,7 +183,7 @@ $('#chia').onclick=run(async()=>{
  // Trộn riêng từng loại rồi chia lần lượt để ngày nào cũng có đủ loại
  const mixed=[4,2,0].flatMap(k=>rows.filter(q=>q.opts.length===k).sort(()=>Math.random()-.5));
  await put(mixed.map((q,i)=>({day:days[i%n],q})));
- $('#kho').value='';await loadQ();
+ $('#kho').innerHTML='';await loadQ();
  say(`Đã chia ${rows.length} câu từ ${days[0]} đến ${days[n-1]}.`);
 });
 $('#luuch').onclick=run(async()=>{
