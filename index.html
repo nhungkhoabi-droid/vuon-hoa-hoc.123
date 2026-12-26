@@ -55,6 +55,7 @@ select,#cuoc{font:inherit;padding:8px;border-radius:12px;max-width:100%}#chon{di
 #khung{overflow-x:auto;border-radius:16px}#cung{display:block;width:100%;min-width:720px}#cung .toi{fill:#ffd23f99;stroke:#e67e00;stroke-width:5;cursor:pointer}
 #mcchon{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #ho{display:block;width:100%;height:65vh;min-height:360px;border-radius:16px;touch-action:none}
+#san{display:block;width:100%;height:60vh;min-height:340px;border-radius:16px;touch-action:none}#rda{display:grid;grid-template-columns:1fr 1fr;gap:4px;text-align:left}
 </style>
 </head>
 <body>
@@ -82,13 +83,14 @@ select,#cuoc{font:inherit;padding:8px;border-radius:12px;max-width:100%}#chon{di
 <p><button id="change">Đổi nhân vật</button></p>
 </section>
 <section id="menu" hidden><button class="ve">Về nhà</button><h2>Trò chơi</h2>
-<p><button id="play">🍉 Chém hoa quả</button></p><p><button id="mcBtn">🌳 Thử thách mê cung</button></p><p><button id="ccBtn">🎣 Câu cá</button></p></section>
+<p><button id="play">🍉 Chém hoa quả</button></p><p><button id="mcBtn">🌳 Thử thách mê cung</button></p><p><button id="ccBtn">🎣 Câu cá</button></p><p><button id="ranBtn">🐍 Mãng Xà Hóa Học</button></p></section>
 <section id="mecung" hidden><button id="mcBack">Quay lại</button><p id="mcmsg" aria-live="polite"></p>
 <div id="hoi" hidden><h2 id="mch"></h2><div id="mcchon"></div></div>
 <div id="khung"><svg id="cung" viewBox="0 0 1344 896" role="img" aria-label="Mê cung"><image href="mecung.webp" width="1344" height="896"/>
 <g fill="#3f9b2f" stroke="#256b1c" stroke-width="3"><circle cx="778" cy="240" r="17"/><circle cx="784" cy="262" r="19"/></g><g id="diem"></g><g id="toi"></g></svg></div>
 <p><button id="lai" hidden>Chơi lại</button></p></section>
 <section id="cauca" hidden><button id="ccBack">Quay lại</button><p id="ccq" aria-live="polite"></p><canvas id="ho"></canvas></section>
+<section id="ran" hidden><button id="ranBack">Quay lại</button><p id="rq" aria-live="polite"></p><div id="rda"></div><p id="rd" aria-live="polite"></p><canvas id="san"></canvas></section>
 <section id="shop" hidden>
 <div id="tabs" role="tablist"></div><div id="banner"></div><p><span class="gold"></span> <button id="shopBack">Về nhà</button></p>
 <p id="msg" aria-live="polite"></p>
@@ -112,6 +114,7 @@ select,#cuoc{font:inherit;padding:8px;border-radius:12px;max-width:100%}#chon{di
 import{xaHoi}from"./xahoi.js";
 import{meCung}from"./mecung.js";
 import{cauCa}from"./cauca.js";
+import{ranSan}from"./ran.js";
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import{getAuth,signInAnonymously,signInWithPopup,GoogleAuthProvider,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import{getFirestore,doc,getDoc,getDocs,setDoc,updateDoc,deleteDoc,collection,query,where}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -132,7 +135,7 @@ const avatar=n=>`<img src="${n}.webp" alt="${tenNV(n)}" loading="lazy">`;
 
 function show(id){
  if(id!=='chat')XH.leaveChat();
- ['login','pick','home','shop','game','ban','chat','dau','tran','menu','mecung','cauca'].forEach(x=>$('#'+x).hidden=x!==id);
+ ['login','pick','home','shop','game','ban','chat','dau','tran','menu','mecung','cauca','ran'].forEach(x=>$('#'+x).hidden=x!==id);
  document.querySelectorAll('.gold').forEach(e=>e.textContent=S.gold+' vàng');
  if(id==='shop')drawShop();
  if(id==='home'){$('#ten').value=S.name||'';$('#tu').hidden=true;$('#thay').ariaExpanded=false;drawOwn();$('#note').textContent=`Đã trả lời đúng ${S.right} câu. Hôm nay còn ${Q.length} câu.`}
@@ -157,6 +160,8 @@ $('#dauBtn').onclick=()=>{show('dau');XH.draw()};
 $('#menuBtn').onclick=()=>show('menu');
 $('#mcBtn').onclick=()=>{show('mecung');meCung(S.av,todayQs,check).catch(e=>{console.error(e);$('#mcmsg').textContent='Chưa tải được câu hỏi.'})};
 $('#ccBtn').onclick=()=>{show('cauca');cauCa(todayQs,check).catch(e=>{console.error(e);$('#ccq').textContent='Chưa tải được câu hỏi.'})};
+$('#ranBtn').onclick=()=>{show('ran');ranSan(todayQs,check).catch(e=>{console.error(e);$('#rq').textContent='Chưa tải được câu hỏi.'})};
+$('#ranBack').onclick=()=>show('menu');
 $('#ccBack').onclick=()=>show('menu');
 $('#mcBack').onclick=()=>show('menu');
 $('#chatBack').onclick=()=>show('ban');
