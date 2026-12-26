@@ -158,7 +158,6 @@ function drawShop(){
 }
 $('#shopBtn').onclick=()=>{$('#msg').textContent='';show('shop')};
 $('#shopBack').onclick=()=>show('home');
-$('#test').onclick=()=>{S.gold+=500;save();show('shop')};
 $('#luu').onclick=()=>{S.name=$('#ten').value.trim();save();$('#note').textContent=S.name?'Đã lưu tên: '+S.name:'Em chưa nhập tên.'};
 
 const cv=$('#c'),g=cv.getContext('2d');
