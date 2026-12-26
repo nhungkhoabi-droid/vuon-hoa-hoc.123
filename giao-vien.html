@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vườn Hóa Học: Giáo viên</title>
+<meta name="claude:search" content="Trang giáo viên cho trò chơi học Hóa: tạo phòng theo lớp, nhập danh sách học sinh và mã PIN, soạn câu hỏi theo ngày, xem bảng vàng.">
+<style>
+:root{--bg:#eef6f3;--card:#fff;--ink:#14324a;--line:#cfe0da;--leaf:#1f8a5b;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#10222a;--card:#1a333d;--ink:#eef8ff;--line:#35525c;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#10222a;--card:#1a333d;--ink:#eef8ff;--line:#35525c;color-scheme:dark}
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:16px}
+section{background:var(--card);border-radius:14px;padding:14px;margin:12px 0}
+input,textarea,select{font:inherit;width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);margin:4px 0}
+button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:9px 16px;background:var(--leaf);color:#fff;margin:4px 4px 4px 0;cursor:pointer}
+.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--line);padding:6px;text-align:left;white-space:nowrap}
+</style>
+</head>
+<body>
+<main>
+<h1>Trang giáo viên</h1>
+<p>Bản thử: dữ liệu chỉ lưu trên máy này, chưa nối với điện thoại học sinh.</p>
+<section>
+<h2>1. Phòng lớp</h2>
+<input id="lop" placeholder="Tên lớp, ví dụ 12A1" aria-label="Tên lớp">
+<button id="tao">Tạo phòng</button>
+<select id="phong" aria-label="Chọn phòng"></select>
+</section>
+<div id="body">
+<section>
+<h2>2. Danh sách học sinh</h2>
+<textarea id="ds" rows="6" placeholder="Dán từ Excel, mỗi dòng một họ tên (tối đa 48)" aria-label="Danh sách"></textarea>
+<button id="luuds">Lưu và cấp PIN</button>
+</section>
+<section>
+<h2>3. Câu hỏi theo ngày</h2>
+<input id="ngay" type="date" aria-label="Ngày">
+<textarea id="ch" rows="6" placeholder="Mỗi dòng: Câu hỏi | Đáp án đúng | Sai 1 | Sai 2 | Sai 3" aria-label="Câu hỏi"></textarea>
+<button id="luuch">Lưu câu hỏi</button>
+</section>
+<section>
+<h2>4. Bảng vàng</h2>
+<div class="wrap"><table id="bang"></table></div>
+<button id="chep">Chép bảng để dán vào Excel</button>
+</section>
+</div>
+<p id="msg" role="status" style="position:sticky;bottom:env(safe-area-inset-bottom,0);background:var(--card);padding:8px;border-radius:8px"></p>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+let D={rooms:{},cur:''};
+try{D=JSON.parse(localStorage.getItem('vhh-gv'))||D}catch(e){}
+const save=()=>{try{localStorage.setItem('vhh-gv',JSON.stringify(D))}catch(e){}};
+const say=t=>$('#msg').textContent=t;
+const esc=t=>t.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const R=()=>D.rooms[D.cur];
+const rows=()=>[...R().hs].sort((a,b)=>b.gold-a.gold);
+const d=new Date();$('#ngay').value=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+function loadQ(){$('#ch').value=(R()&&R().q[$('#ngay').value])||''}
+function draw(){
+ $('#phong').innerHTML=Object.keys(D.rooms).map(k=>`<option ${k===D.cur?'selected':''}>${esc(k)}</option>`).join('');
+ $('#body').hidden=!R();
+ if(!R())return say('Tạo phòng cho lớp đầu tiên để bắt đầu.');
+ $('#ds').value=R().hs.map(h=>h.name).join('\n');
+ $('#bang').innerHTML='<tr><th>Hạng</th><th>Họ tên</th><th>PIN</th><th>Tổng vàng</th></tr>'+rows().map((h,i)=>`<tr><td>${i+1}</td><td>${esc(h.name)}</td><td>${h.pin}</td><td>${h.gold}</td></tr>`).join('');
+ loadQ();
+}
+$('#tao').onclick=()=>{
+ const n=$('#lop').value.trim();
+ if(!n)return say('Nhập tên lớp trước.');
+ if(!D.rooms[n])D.rooms[n]={hs:[],q:{}};
+ D.cur=n;$('#lop').value='';save();draw();say('Đang ở phòng '+n+'.');
+};
+$('#phong').onchange=e=>{D.cur=e.target.value;save();draw()};
+$('#luuds').onclick=()=>{
+ const names=$('#ds').value.split('\n').map(x=>x.trim()).filter(Boolean);
+ if(names.length>48)return say(`Có ${names.length} dòng, mỗi phòng tối đa 48 học sinh.`);
+ const old=[...R().hs],used=new Set(old.map(h=>h.pin));
+ R().hs=names.map(name=>{
+  const i=old.findIndex(h=>h.name===name);
+  if(i>=0)return old.splice(i,1)[0];
+  let pin;do pin=String(1000+Math.floor(Math.random()*9000));while(used.has(pin));
+  used.add(pin);return{name,pin,gold:0};
+ });
+ save();draw();say(`Đã lưu ${names.length} học sinh.`);
+};
+$('#ngay').onchange=loadQ;
+$('#luuch').onclick=()=>{
+ const lines=$('#ch').value.split('\n').filter(x=>x.trim());
+ const bad=lines.findIndex(l=>{const p=l.split('|').map(x=>x.trim());return p.length!==5||p.some(x=>!x)});
+ if(bad>=0)return say(`Câu thứ ${bad+1} chưa đủ 5 phần, cách nhau bằng dấu |`);
+ R().q[$('#ngay').value]=lines.join('\n');save();say(`Đã lưu ${lines.length} câu.`);
+};
+$('#chep').onclick=()=>{
+ const t=['Hạng\tHọ tên\tPIN\tTổng vàng',...rows().map((h,i)=>[i+1,h.name,h.pin,h.gold].join('\t'))].join('\n');
+ navigator.clipboard.writeText(t).then(()=>say('Đã chép. Mở Excel và dán.'),()=>say('Máy không cho chép. Hãy bôi đen bảng để chép.'));
+};
+draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vườn Hóa Học</title>
+<meta name="claude:search" content="Trò chơi học Hóa: chọn một trong 48 nhân vật rồi chém hoa quả mang đáp án đúng để tích vàng ảo. Giao diện vườn nhiều màu, chơi trên điện thoại.">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Be+Vietnam+Pro:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--sky:#bfe9ff;--card:#fff;--ink:#14324a;--leaf:#1f8a5b;--gold:#ffc52e;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--sky:#10263a;--card:#1c3850;--ink:#eef8ff;color-scheme:dark}}
+:root[data-theme=dark]{--sky:#10263a;--card:#1c3850;--ink:#eef8ff;color-scheme:dark}
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--sky);color:var(--ink);font-family:"Be Vietnam Pro",sans-serif}
+main{max-width:520px;margin:auto;padding:16px;text-align:center}
+h1,h2,button{font-family:"Baloo 2",sans-serif}
+h1{font-size:2.1rem;margin:8px 0}
+button{font-size:1.1rem;border:0;border-radius:16px;padding:10px 22px;background:var(--leaf);color:#fff;box-shadow:0 4px 0 #0006;cursor:pointer}
+button:disabled{opacity:.45}
+button:focus-visible{outline:3px solid var(--gold)}
+#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 80px}
+#grid small{display:block;font:600 .75rem "Be Vietnam Pro",sans-serif;color:var(--ink)}#grid button[aria-pressed=true] small{color:#4a3200}#grid button{background:var(--card);padding:4px;border:3px solid transparent}
+#grid button[aria-pressed=true]{border-color:var(--gold);background:#fff3c4}
+svg{width:100%;height:auto;display:block}
+.bar{position:sticky;bottom:env(safe-area-inset-bottom,0);padding:10px}
+.gold{display:inline-block;background:var(--gold);color:#4a3200;border-radius:99px;padding:4px 16px;font:800 1.2rem "Baloo 2",sans-serif}
+#me{width:260px;max-width:100%;margin:auto}img{width:100%;height:auto;aspect-ratio:3/4;display:block;border-radius:12px}
+#q{background:var(--card);border-radius:16px;padding:10px;margin:8px 0;min-height:72px;font-weight:600}
+canvas{width:100%;height:60vh;min-height:360px;border-radius:20px;touch-action:none;background:linear-gradient(#7fd0ff,#d9f6c4)}
+[hidden]{display:none!important}
+input{font:inherit;padding:10px;border-radius:12px;border:2px solid var(--leaf);background:var(--card);color:var(--ink);max-width:60%}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.row button{background:var(--card);color:var(--ink);padding:8px}
+.row small{display:block;font:600 .75rem "Be Vietnam Pro",sans-serif}.ic{font-size:2.4rem}#own .ic{font-size:2rem}
+#tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#tabs button{padding:8px 2px;font-size:.95rem;background:var(--card);color:var(--ink)}
+#tabs button[aria-selected=true]{background:var(--gold);color:#4a3200}
+#banner{border-radius:20px;color:#fff;padding:8px;margin:14px 0;box-shadow:0 6px 16px #0003}#banner h2,#banner p{margin:2px}
+#items .row{grid-template-columns:repeat(2,1fr);gap:12px}
+#items .row button{border:3px solid;position:relative;box-shadow:0 6px 14px #0003;display:flex;flex-direction:column;align-items:center;gap:6px}
+#items .row button:disabled{opacity:.7}
+#items em{position:absolute;top:6px;left:6px;color:#fff;border-radius:99px;padding:0 8px;font:600 .7rem "Be Vietnam Pro",sans-serif;font-style:normal}
+.stage{width:100%;aspect-ratio:1;display:grid;place-items:center;border-radius:12px;background:radial-gradient(circle,#fff 20%,#cfe9ff)}
+.stage .ic{font-size:4.5rem}.stage img{height:100%;width:100%;object-fit:contain;aspect-ratio:auto}
+.price{background:var(--gold);color:#4a3200;border-radius:99px;padding:2px 14px}
+</style>
+</head>
+<body>
+<main>
+<section id="pick">
+<h1>Vườn Hóa Học</h1>
+<p>Chọn nhân vật của em</p>
+<div id="grid"></div>
+<div class="bar"><button id="ok" disabled>Chọn nhân vật này</button></div>
+</section>
+<section id="home" hidden>
+<h2>Nhà của em</h2>
+<div id="me"></div>
+<p><input id="ten" maxlength="20" placeholder="Đặt tên nhân vật" aria-label="Tên nhân vật"> <button id="luu">Lưu tên</button></p>
+<p><span class="gold"></span></p>
+<p id="note"></p>
+<p id="own"></p>
+<button id="play">Chém hoa quả</button> <button id="shopBtn">Cửa hàng</button>
+<p><button id="change">Đổi nhân vật</button></p>
+</section>
+<section id="shop" hidden>
+<div id="tabs" role="tablist"></div><div id="banner"></div><p><span class="gold"></span> <button id="shopBack">Về nhà</button></p>
+<p id="msg" aria-live="polite"></p>
+<div id="items"></div>
+<p><button id="test">Nhận 500 vàng để thử</button></p>
+</section>
+<section id="game" hidden>
+<span class="gold"></span> <button id="back">Về nhà</button>
+<div id="q" aria-live="polite"></div>
+<canvas id="c"></canvas>
+</section>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+let S={av:null,gold:0,done:[]};
+try{S=JSON.parse(localStorage.getItem('vhh2'))||S}catch(e){}
+const save=()=>{try{localStorage.setItem('vhh2',JSON.stringify(S))}catch(e){}};
+
+const N=30,NAM=14;
+const tenNV=n=>n<NAM?'Nam '+(n+1):'Nữ '+(n-NAM+1);
+const avatar=n=>`<img src="img/${n}.webp" alt="${tenNV(n)}" loading="lazy">`;
+
+function show(id){
+ ['pick','home','shop','game'].forEach(x=>$('#'+x).hidden=x!==id);
+ document.querySelectorAll('.gold').forEach(e=>e.textContent=S.gold+' vàng');
+ if(id==='shop')drawShop();
+ if(id==='home'){$('#ten').value=S.name||'';drawOwn();$('#me').innerHTML=avatar(S.av);$('#note').textContent=`Đã trả lời đúng ${S.done.length}/${Q.length} câu`}
+}
+let sel=null;
+for(let i=0;i<N;i++){
+ const b=document.createElement('button');b.innerHTML=avatar(i);b.ariaPressed=false;
+ b.onclick=()=>{document.querySelectorAll('#grid button').forEach(x=>x.ariaPressed=false);b.ariaPressed=true;sel=i;$('#ok').disabled=false};
+ $('#grid').append(b)}
+$('#ok').onclick=()=>{S.av=sel;save();show('home')};
+$('#change').onclick=()=>show('pick');
+
+// Cửa hàng: sau này thêm img:'do/ten.webp' để thay biểu tượng bằng ảnh thật
+const SHOP={'Trang phục':[['ao1','👕','Áo khoác thể thao',50],['ao2','👘','Lễ phục quý tộc',200]],
+'Giày dép':[['g1','👟','Giày thể thao',30],['g2','🥾','Bốt thám hiểm',100]],
+'Xe':[['x1','🚲','Xe đạp',150],['x2','🛵','Xe máy điện',400],['x3','🚗','Ô tô',1000]],
+'Nhà':[['n1','🏕️','Lều cắm trại',300],['n2','🏡','Nhà vườn',1500],['n3','🏰','Lâu đài',3000]]};
+const pic=it=>it.img?`<img src="${it.img}" alt="">`:`<span class="ic">${it[1]}</span>`;
+function drawOwn(){
+ const have=Object.values(SHOP).flat().filter(it=>(S.own||[]).includes(it[0]));
+ $('#own').innerHTML=have.length?have.map(it=>pic(it)).join(' '):'Chưa có đồ nào. Chơi để tích vàng nhé!';
+}
+let tab='Trang phục';
+const LOOK={'Trang phục':['Shop Trang Phục','Mặc đẹp, tự tin tỏa sáng','#ff6fa5','#8e5bd9'],
+'Giày dép':['Shop Giày Dép','Bước chân nhà vô địch','#ff9f1c','#ff5a5f'],
+'Xe':['Shop Xe','Phóng nhanh tới đỉnh bảng vàng','#1fb6d9','#2f4f8f'],
+'Nhà':['Shop Nhà','Xây tổ ấm trong mơ','#2bae66','#14665a']};
+const rank=p=>p>=1000?['Huyền thoại','#e8a400']:p>=150?['Hiếm','#8e5bd9']:['Thường','#1f8a5b'];
+function drawShop(){
+ const [title,sub,a,z]=LOOK[tab];
+ $('#tabs').innerHTML='';
+ for(const k in SHOP){
+  const t=document.createElement('button');t.textContent=k;t.role='tab';t.ariaSelected=k===tab;
+  t.onclick=()=>{tab=k;$('#msg').textContent='';drawShop()};$('#tabs').append(t)}
+ $('#banner').style.background=`linear-gradient(120deg,${a},${z})`;
+ $('#banner').innerHTML=`<h2>${title}</h2><p>${sub}</p>`;
+ const box=$('#items');box.innerHTML='<div class="row"></div>';
+ for(const it of SHOP[tab]){
+  const [id,,name,price]=it,has=(S.own||[]).includes(id),b=document.createElement('button'),[r,col]=rank(price);
+  b.style.borderColor=col;
+  b.innerHTML=`<em style="background:${col}">${r}</em><div class="stage">${pic(it)}</div><b>${name}</b><span class="price">${has?'✓ Đã có':price+' vàng'}</span>`;
+  b.disabled=has;
+  b.onclick=()=>{
+   if(S.gold<price){$('#msg').textContent=`Còn thiếu ${price-S.gold} vàng để mua ${name}.`;return}
+   if(b.dataset.ok!=='1'){b.dataset.ok='1';$('#msg').textContent=`Chạm lần nữa để mua ${name}.`;return}
+   S.gold-=price;S.own=[...(S.own||[]),id];save();show('shop');$('#msg').textContent='Đã mua '+name+'!';
+  };
+  box.firstChild.append(b);
+ }
+}
+$('#shopBtn').onclick=()=>{$('#msg').textContent='';show('shop')};
+$('#shopBack').onclick=()=>show('home');
+$('#test').onclick=()=>{S.gold+=500;save();show('shop')};
+$('#luu').onclick=()=>{S.name=$('#ten').value.trim();save();$('#note').textContent=S.name?'Đã lưu tên: '+S.name:'Em chưa nhập tên.'};
+
+// Câu hỏi mẫu; đáp án đầu tiên là đáp án đúng
+const Q=[
+ ['Công thức của ethyl acetate là?','CH₃COOC₂H₅','CH₃COOCH₃','HCOOC₂H₅','C₂H₅COOH'],
+ ['Chất nào là amine?','CH₃NH₂','C₂H₅OH','CH₃CHO','HCOOH'],
+ ['Công thức phân tử của glucose?','C₆H₁₂O₆','C₁₂H₂₂O₁₁','C₆H₁₀O₅','C₂H₄O₂'],
+ ['Kim loại dẫn điện tốt nhất?','Ag','Cu','Al','Fe'],
+ ['Polymer nào điều chế bằng trùng hợp?','PE','Nylon-6,6','Tinh bột','Cellulose']];
+const cv=$('#c'),g=cv.getContext('2d');
+let fruits=[],trail=[],cur=null,list=[],lock=false,run=0,W,H,last;
+function next(){
+ lock=false;cur=list.shift();
+ if(!cur){$('#q').textContent='Hết lượt. Về nhà xem vàng của em, hoặc chơi lại để ôn (câu đã đúng không cộng thêm).';fruits=[];return}
+ $('#q').textContent=cur[0];
+ const order=[0,1,2,3].sort(()=>Math.random()-.5);
+ fruits=order.map((a,i)=>({t:cur[a+1],ok:a===0,col:['#ff5a5f','#ff9f1c','#8e5bd9','#2bae66'][i],x:W*(i+.5)/4,y:H+50+i*45,vx:0,vy:0,wait:i*.45}));
+}
+function launch(f){f.y=H+50;f.x=60+Math.random()*(W-120);f.vy=-Math.sqrt(2*260*H*(.6+Math.random()*.3));f.vx=(W/2-f.x)*.15;f.wait=0}
+function loop(t,id){
+ if(id!==run||$('#game').hidden)return;
+ const dt=Math.min((t-last)/1000||0,.033);last=t;
+ g.clearRect(0,0,W,H);g.textAlign='center';g.textBaseline='middle';
+ for(const f of fruits){
+  if(f.wait>0){f.wait-=dt;if(f.wait<=0)launch(f);continue}
+  f.vy+=260*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;
+  if(f.y>H+60&&f.vy>0)launch(f);
+  g.fillStyle=f.col;g.beginPath();g.arc(f.x,f.y,46,0,7);g.fill();
+  g.fillStyle='#2f7d32';g.beginPath();g.ellipse(f.x+10,f.y-48,15,7,-.6,0,7);g.fill();
+  g.fillStyle='#fff';g.font='800 15px "Baloo 2",sans-serif';g.fillText(f.t,f.x,f.y,86);
+ }
+ trail=trail.filter(p=>t-p.t<150);
+ g.strokeStyle='#fff';g.lineWidth=6;g.lineCap='round';g.beginPath();trail.forEach(p=>g.lineTo(p.x,p.y));g.stroke();
+ requestAnimationFrame(n=>loop(n,id));
+}
+function slash(e){
+ const r=cv.getBoundingClientRect(),p={x:e.clientX-r.left,y:e.clientY-r.top,t:performance.now()},a=trail[trail.length-1];
+ trail.push(p);if(!a||lock)return;
+ const dx=p.x-a.x,dy=p.y-a.y,len=dx*dx+dy*dy;if(len<16)return;
+ const f=fruits.find(f=>{if(f.wait>0)return false;const k=Math.max(0,Math.min(1,((f.x-a.x)*dx+(f.y-a.y)*dy)/len));return Math.hypot(a.x+k*dx-f.x,a.y+k*dy-f.y)<46});
+ if(!f)return;
+ lock=true;fruits=[];
+ const i=Q.indexOf(cur);
+ if(f.ok){
+  const first=!S.done.includes(i);
+  if(first){S.done.push(i);S.gold+=10;S.total=(S.total||0)+10;save()}
+  $('#q').textContent=first?'Chính xác! +10 vàng':'Chính xác! Câu này đã nhận vàng rồi.';
+ }else $('#q').textContent='Chưa đúng. Đáp án là '+cur[1];
+ document.querySelectorAll('.gold').forEach(x=>x.textContent=S.gold+' vàng');
+ const id=run;setTimeout(()=>{if(id===run)next()},1600);
+}
+cv.onpointerdown=e=>{trail=[];slash(e)};
+cv.onpointermove=e=>{if(e.buttons||e.pointerType==='touch')slash(e)};
+$('#play').onclick=()=>{
+ show('game');W=cv.clientWidth;H=cv.clientHeight;const d=devicePixelRatio||1;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);
+ list=[...Q];last=performance.now();const id=++run;next();requestAnimationFrame(t=>loop(t,id))};
+$('#back').onclick=()=>{run++;show('home')};
+if(!(S.av<N))S.av=null;
+show(S.av===null?'pick':'home');
+</script>
+</body>
+</html>
