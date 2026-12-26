@@ -45,6 +45,13 @@ input{font:inherit;padding:10px;border-radius:12px;border:2px solid var(--leaf);
 .price{background:var(--gold);color:#4a3200;border-radius:99px;padding:2px 14px}
 #tudo{gap:8px}#tudo img{aspect-ratio:3/4;object-fit:contain}#me img{object-fit:contain}
 #tabs button{font-size:.8rem!important}#own img{display:inline-block;width:110px;aspect-ratio:auto;vertical-align:middle}
+#dsban,#calop,#dsdau{display:grid;gap:8px}.nguoi,.tran{background:var(--card);border-radius:14px;padding:8px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;text-align:left}
+.nguoi img{width:36px;height:48px;object-fit:cover;border-radius:8px}.nguoi b{flex:1}.tran b,.tran small{width:100%}.nguoi button,.tran button{font-size:.9rem;padding:6px 12px}
+#tin{background:var(--card);border-radius:18px;height:45vh;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:6px}
+#tin p{margin:0;padding:8px 12px;border-radius:16px;max-width:80%;overflow-wrap:anywhere;text-align:left}
+#tin .toi{align-self:flex-end;background:var(--leaf);color:#fff}#tin .ban{align-self:flex-start;background:var(--sky)}
+#icons button{background:var(--card);padding:4px 8px;margin:2px;font-size:1.3rem}
+select,#cuoc{font:inherit;padding:8px;border-radius:12px;max-width:100%}#chon{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 </style>
 </head>
 <body>
@@ -68,6 +75,7 @@ input{font:inherit;padding:10px;border-radius:12px;border:2px solid var(--leaf);
 <div id="tu" hidden><h2>Tủ quần áo</h2><p id="tumsg" aria-live="polite"></p><div id="tudo" class="row"></div></div>
 <p id="own"></p>
 <button id="play">Chém hoa quả</button> <button id="shopBtn">Cửa hàng</button>
+<p><button id="banBtn">Bạn bè</button> <button id="dauBtn">Thách đấu</button></p>
 <p><button id="change">Đổi nhân vật</button></p>
 </section>
 <section id="shop" hidden>
@@ -80,8 +88,17 @@ input{font:inherit;padding:10px;border-radius:12px;border:2px solid var(--leaf);
 <div id="q" aria-live="polite"></div>
 <canvas id="c"></canvas>
 </section>
+<section id="ban" hidden><button class="ve">Về nhà</button><h2>Bạn bè</h2><div id="dsban"></div><h2>Cả lớp</h2><div id="calop"></div></section>
+<section id="chat" hidden><button id="chatBack">Quay lại</button><h2 id="chatten"></h2><div id="tin" aria-live="polite"></div><div id="icons"></div>
+<p><input id="soan" maxlength="200" placeholder="Nhắn cho bạn"> <button id="gui">Gửi</button></p><p><small>Nhắn lịch sự nhé. Thầy cô có thể xem tin nhắn.</small></p></section>
+<section id="dau" hidden><button class="ve">Về nhà</button><h2>Thách đấu</h2><p><span class="gold"></span></p>
+<p><label>Đối thủ <select id="doithu"></select></label></p><p><label>Trò chơi <select id="tro"></select></label></p>
+<p><label>Cược (10 đến 100) <input id="cuoc" type="number" min="10" max="100" value="10"></label></p>
+<p><button id="moi">Gửi lời thách đấu</button></p><p id="daumsg" aria-live="polite"></p><div id="dsdau"></div></section>
+<section id="tran" hidden><h2 id="gio"></h2><div id="q2"><h2 id="cauhoi"></h2></div><div id="chon"></div><p><button id="xong">Về trang thách đấu</button></p></section>
 </main>
 <script type="module">
+import{xaHoi}from"./xahoi.js";
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import{getAuth,signInAnonymously,signInWithPopup,GoogleAuthProvider,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import{getFirestore,doc,getDoc,getDocs,setDoc,updateDoc,deleteDoc,collection,query,where}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -92,7 +109,7 @@ const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4)
 const $=s=>document.querySelector(s);
 let S={av:null,gold:0,own:[],name:'',right:0,n:0},R='',P='',Q=[];
 const at=(...p)=>doc(db,'rooms',R,...p),col=(...p)=>collection(db,'rooms',R,...p);
-const save=()=>updateDoc(at('students',P),{av:S.av,nick:S.name,own:S.own,wear:S.wear}).catch(()=>alert('Chưa lưu được, em kiểm tra mạng.'));
+const save=()=>updateDoc(at('students',P),{av:S.av,nick:S.name,own:S.own,wear:S.wear}).then(()=>XH.publish()).catch(()=>alert('Chưa lưu được, em kiểm tra mạng.'));
 
 // Nhân vật: tên tệp là mã nhân vật. Ảnh mặc váy đặt tên kiểu nu2-vay1.webp
 const NV=['nam1', 'nam2', 'nam3', 'nam4', 'nam5', 'nam6', 'nam7', 'nam8', 'nam9', 'nam10', 'nu1', 'nu2', 'nu3', 'nu4', 'nu5', 'nu6', 'nu7', 'nu8', 'nu9', 'nu10'];
@@ -101,11 +118,22 @@ const tenNV=n=>(laNu(n)?'Nữ ':'Nam ')+String(n).replace(/\D/g,'');
 const avatar=n=>`<img src="${n}.webp" alt="${tenNV(n)}" loading="lazy">`;
 
 function show(id){
- ['login','pick','home','shop','game'].forEach(x=>$('#'+x).hidden=x!==id);
+ if(id!=='chat')XH.leaveChat();
+ ['login','pick','home','shop','game','ban','chat','dau','tran'].forEach(x=>$('#'+x).hidden=x!==id);
  document.querySelectorAll('.gold').forEach(e=>e.textContent=S.gold+' vàng');
  if(id==='shop')drawShop();
  if(id==='home'){$('#ten').value=S.name||'';$('#tu').hidden=true;$('#thay').ariaExpanded=false;drawOwn();$('#note').textContent=`Đã trả lời đúng ${S.right} câu. Hôm nay còn ${Q.length} câu.`}
 }
+let PID='',TEN='';
+const spentOf=own=>Object.values(SHOP).flat().filter(x=>own.includes(x[0])).reduce((t,x)=>t+x[3],0);
+const XH=xaHoi({db,at,col,today,show,me:()=>PID,
+ info:()=>({...S,ten:TEN}),
+ onGold:n=>{S.gold=S.right*10-spentOf(S.own||[])+n;document.querySelectorAll('.gold').forEach(e=>e.textContent=S.gold+' vàng')}});
+$('#banBtn').onclick=()=>{show('ban');XH.loadPeople()};
+$('#dauBtn').onclick=()=>{show('dau');XH.draw()};
+$('#chatBack').onclick=()=>show('ban');
+$('#xong').onclick=()=>show('dau');
+document.querySelectorAll('.ve').forEach(b=>b.onclick=()=>show('home'));
 let sel=null;
 for(const id of NV){
  const b=document.createElement('button');b.innerHTML=avatar(id)+`<small>${tenNV(id)}</small>`;b.ariaPressed=false;b.dataset.id=id;
@@ -241,6 +269,9 @@ $('#vao').onclick=async()=>{
   Q=(await getDocs(query(col('q'),where('day','==',today())))).docs.map(d=>({id:d.id,...d.data()})).filter(x=>!done.has(x.id));
   const own=me.own||[],spent=Object.values(SHOP).flat().filter(x=>own.includes(x[0])).reduce((t,x)=>t+x[3],0);
   S={wear:me.wear||'',av:NV.includes(me.av)?me.av:null,name:me.nick||'',own,right,gold:right*10-spent};
+  TEN=me.name||'';PID=me.pid||'';
+  if(!PID){PID=crypto.randomUUID().replaceAll('-','').slice(0,16);await updateDoc(at('students',P),{pid:PID})}
+  await XH.publish();XH.start();
   $('#err').textContent='';
   show(S.av===null?'pick':'home');
  }catch(e){console.error(e);$('#err').textContent='Không vào được. Kiểm tra lớp, PIN và mạng.'}
