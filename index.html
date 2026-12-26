@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Vườn Hóa Học</title>
-<meta name="claude:search" content="Trò chơi học Hóa: chọn một trong 48 nhân vật rồi chém hoa quả mang đáp án đúng để tích vàng ảo. Giao diện vườn nhiều màu, chơi trên điện thoại.">
+<meta name="claude:search" content="Trò chơi học Hóa: chọn một trong 20 nhân vật rồi chém hoa quả mang đáp án đúng để tích vàng ảo. Giao diện vườn nhiều màu, chơi trên điện thoại.">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Be+Vietnam+Pro:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root{--sky:#bfe9ff;--card:#fff;--ink:#14324a;--leaf:#1f8a5b;--gold:#ffc52e;color-scheme:light}
@@ -43,6 +43,7 @@ input{font:inherit;padding:10px;border-radius:12px;border:2px solid var(--leaf);
 .stage{width:100%;aspect-ratio:1;display:grid;place-items:center;border-radius:12px;background:radial-gradient(circle,#fff 20%,#cfe9ff)}
 .stage .ic{font-size:4.5rem}.stage img{height:100%;width:100%;object-fit:contain;aspect-ratio:auto}
 .price{background:var(--gold);color:#4a3200;border-radius:99px;padding:2px 14px}
+#tudo{gap:8px}#tudo img{aspect-ratio:3/4;object-fit:contain}#me img{object-fit:contain}
 #tabs button{font-size:.8rem!important}#own img{display:inline-block;width:110px;aspect-ratio:auto;vertical-align:middle}
 </style>
 </head>
@@ -63,6 +64,8 @@ input{font:inherit;padding:10px;border-radius:12px;border:2px solid var(--leaf);
 <p><input id="ten" maxlength="20" placeholder="Đặt tên nhân vật" aria-label="Tên nhân vật"> <button id="luu">Lưu tên</button></p>
 <p><span class="gold"></span></p>
 <p id="note"></p>
+<p><button id="thay" aria-expanded="false" aria-controls="tu">Thay đồ</button></p>
+<div id="tu" hidden><h2>Tủ quần áo</h2><p id="tumsg" aria-live="polite"></p><div id="tudo" class="row"></div></div>
 <p id="own"></p>
 <button id="play">Chém hoa quả</button> <button id="shopBtn">Cửa hàng</button>
 <p><button id="change">Đổi nhân vật</button></p>
@@ -91,33 +94,26 @@ let S={av:null,gold:0,own:[],name:'',right:0,n:0},R='',P='',Q=[];
 const at=(...p)=>doc(db,'rooms',R,...p),col=(...p)=>collection(db,'rooms',R,...p);
 const save=()=>updateDoc(at('students',P),{av:S.av,nick:S.name,own:S.own,wear:S.wear}).catch(()=>alert('Chưa lưu được, em kiểm tra mạng.'));
 
-const N=30,NAM=14;
-const tenNV=n=>n<NAM?'Nam '+(n+1):'Nữ '+(n-NAM+1);
+// Nhân vật: tên tệp là mã nhân vật. Ảnh mặc váy đặt tên kiểu nu2-vay1.webp
+const NV=['nam1', 'nam2', 'nam3', 'nam4', 'nam5', 'nam6', 'nam7', 'nam8', 'nam9', 'nam10', 'nu1', 'nu2', 'nu3', 'nu4', 'nu5', 'nu6', 'nu7', 'nu8', 'nu9', 'nu10'];
+const laNu=n=>String(n).startsWith('nu');
+const tenNV=n=>(laNu(n)?'Nữ ':'Nam ')+String(n).replace(/\D/g,'');
 const avatar=n=>`<img src="${n}.webp" alt="${tenNV(n)}" loading="lazy">`;
 
 function show(id){
  ['login','pick','home','shop','game'].forEach(x=>$('#'+x).hidden=x!==id);
  document.querySelectorAll('.gold').forEach(e=>e.textContent=S.gold+' vàng');
  if(id==='shop')drawShop();
- if(id==='home'){$('#ten').value=S.name||'';drawOwn();$('#me').innerHTML=avatar(S.av);$('#note').textContent=`Đã trả lời đúng ${S.right} câu. Hôm nay còn ${Q.length} câu.`}
+ if(id==='home'){$('#ten').value=S.name||'';$('#tu').hidden=true;$('#thay').ariaExpanded=false;drawOwn();$('#note').textContent=`Đã trả lời đúng ${S.right} câu. Hôm nay còn ${Q.length} câu.`}
 }
 let sel=null;
-for(let i=0;i<N;i++){
- const b=document.createElement('button');b.innerHTML=avatar(i);b.ariaPressed=false;
- b.onclick=()=>{document.querySelectorAll('#grid button').forEach(x=>x.ariaPressed=false);b.ariaPressed=true;sel=i;$('#ok').disabled=false};
+for(const id of NV){
+ const b=document.createElement('button');b.innerHTML=avatar(id)+`<small>${tenNV(id)}</small>`;b.ariaPressed=false;b.dataset.id=id;
+ b.onclick=()=>{document.querySelectorAll('#grid button').forEach(x=>x.ariaPressed=false);b.ariaPressed=true;sel=id;$('#ok').disabled=false};
  $('#grid').append(b)}
-$('#ok').onclick=async()=>{
- if(sel!==S.av){
-  try{await setDoc(at('avatars',String(sel)),{pin:P})}catch(e){alert('Bạn khác đã chọn nhân vật này.');return markTaken()}
-  if(S.av!==null)await deleteDoc(at('avatars',String(S.av))).catch(()=>{});
-  S.av=sel;save()}
- show('home')};
-async function markTaken(){
- const t=await getDocs(col('avatars')),b=document.querySelectorAll('#grid button');
- b.forEach(x=>x.disabled=false);
- t.forEach(d=>{if(d.data().pin!==P&&b[d.id])b[d.id].disabled=true});
-}
-$('#change').onclick=()=>{markTaken();show('pick')};
+// Được chọn trùng nhân vật
+$('#ok').onclick=()=>{if(sel!==S.av){S.av=sel;save()}show('home')};
+$('#change').onclick=()=>show('pick');
 
 // Cửa hàng: sau này thêm img:'do/ten.webp' để thay biểu tượng bằng ảnh thật
 const SHOP={'Trang phục':[['ao1','👕','Áo khoác thể thao',50],['ao2','👘','Lễ phục quý tộc',200]],
@@ -128,19 +124,23 @@ SHOP['Cao cấp']=[['Váy Rừng Ngọc Lục',600],['Váy Sương Lam',700],['V
 const pic=it=>it.img?`<img src="${it.img}" alt="">`:`<span class="ic">${it[1]}</span>`;
 function drawOwn(){
  const have=Object.values(SHOP).flat().filter(it=>(S.own||[]).includes(it[0]));
- const box=$('#own');box.innerHTML=have.length?'':'Chưa có đồ nào. Chơi để tích vàng nhé!';
- const girl=S.av>=NAM;
- for(const it of have){
-  const d=document.createElement('div');d.innerHTML=pic(it);
-  if(it[0].startsWith('vay')){
-   const b=document.createElement('button'),on=S.wear===it[0];
-   b.textContent=!girl?'Chỉ dành cho nhân vật nữ':on?'Cởi ra':'Mặc';b.disabled=!girl;
-   b.onclick=()=>{S.wear=on?'':it[0];save();drawOwn()};d.append(b);
-  }
-  box.append(d);
+ const girl=laNu(S.av),clothes=have.filter(it=>it[0].startsWith('vay')),other=have.filter(it=>!it[0].startsWith('vay'));
+ const worn=girl&&clothes.some(it=>it[0]===S.wear)?S.wear:'';
+ $('#own').innerHTML=other.map(pic).join(' ');
+ // Tủ chỉ chứa những bộ đang không mặc, kể cả đồng phục
+ const inside=[['','Đồng phục',`${S.av}.webp`],...(girl?clothes.map(it=>[it[0],it[2],it.img]):[])].filter(x=>x[0]!==worn);
+ const box=$('#tudo');box.innerHTML='';
+ for(const [id,name,img] of inside){
+  const b=document.createElement('button');b.innerHTML=`<img src="${img}" alt=""><small>${name}</small>`;
+  b.onclick=()=>{S.wear=id;save();drawOwn();$('#tumsg').textContent='Đã mặc '+name+'.'};
+  box.append(b);
  }
- $('#me').innerHTML=S.wear&&girl?`<img src="${S.wear}.webp" alt="${tenNV(S.av)}">`:avatar(S.av);
+ if(!inside.length)$('#tumsg').textContent=girl?'Tủ chưa có bộ nào khác. Vào Cửa hàng mua thêm nhé!':'Trang phục nam đang được may, em chờ nhé!';
+ $('#me').innerHTML=worn?`<img src="${S.av}-${worn}.webp" alt="${tenNV(S.av)}">`:avatar(S.av);
+ // Chưa vẽ ảnh riêng cho nhân vật này thì hiện ảnh người mẫu
+ if(worn)$('#me img').onerror=e=>{e.target.onerror=null;e.target.src=worn+'.webp'};
 }
+$('#thay').onclick=()=>{const t=$('#tu');t.hidden=!t.hidden;$('#tumsg').textContent='';$('#thay').ariaExpanded=!t.hidden;drawOwn()};
 let tab='Trang phục';
 const LOOK={'Trang phục':['Shop Trang Phục','Mặc đẹp, tự tin tỏa sáng','#ff6fa5','#8e5bd9'],
 'Cao cấp':['Thời Trang Cao Cấp','Dạ hội lộng lẫy dưới ánh trăng','#3a2a7a','#a4305f'],
@@ -158,7 +158,7 @@ function drawShop(){
  $('#banner').innerHTML=`<h2>${title}</h2><p>${sub}</p>`;
  const box=$('#items');box.innerHTML='<div class="row"></div>';
  for(const it of SHOP[tab]){
-  if(it[0].startsWith('vay')&&S.av<NAM){box.firstChild.textContent='Trang phục nam đang được may, em chờ nhé!';continue}
+  if(it[0].startsWith('vay')&&!laNu(S.av)){box.firstChild.textContent='Trang phục nam đang được may, em chờ nhé!';continue}
   const [id,,name,price]=it,has=(S.own||[]).includes(id),b=document.createElement('button'),[r,col]=rank(price);
   b.style.borderColor=col;
   b.innerHTML=`<em style="background:${col}">${r}</em><div class="stage">${pic(it)}</div><b>${name}</b><span class="price">${has?'✓ Đã có':price+' vàng'}</span>`;
@@ -166,7 +166,7 @@ function drawShop(){
   b.onclick=()=>{
    if(S.gold<price){$('#msg').textContent=`Còn thiếu ${price-S.gold} vàng để mua ${name}.`;return}
    if(b.dataset.ok!=='1'){b.dataset.ok='1';$('#msg').textContent=`Chạm lần nữa để mua ${name}.`;return}
-   S.gold-=price;S.own=[...(S.own||[]),id];save();show('shop');$('#msg').textContent=id.startsWith('vay')?'Đã mua '+name+'! Về nhà bấm Mặc nhé.':'Đã mua '+name+'!';
+   S.gold-=price;S.own=[...(S.own||[]),id];save();show('shop');$('#msg').textContent=id.startsWith('vay')?'Đã mua '+name+'! Về nhà bấm Thay đồ nhé.':'Đã mua '+name+'!';
   };
   box.firstChild.append(b);
  }
@@ -240,9 +240,9 @@ $('#vao').onclick=async()=>{
   await Promise.all(ans.docs.map(async d=>{done.add(d.id);const k=await getDoc(at('key',d.id));if(k.data()?.a===d.data().c)right++}));
   Q=(await getDocs(query(col('q'),where('day','==',today())))).docs.map(d=>({id:d.id,...d.data()})).filter(x=>!done.has(x.id));
   const own=me.own||[],spent=Object.values(SHOP).flat().filter(x=>own.includes(x[0])).reduce((t,x)=>t+x[3],0);
-  S={wear:me.wear||'',av:me.av??null,name:me.nick||'',own,right,gold:right*10-spent};
+  S={wear:me.wear||'',av:NV.includes(me.av)?me.av:null,name:me.nick||'',own,right,gold:right*10-spent};
   $('#err').textContent='';
-  if(S.av===null){await markTaken();show('pick')}else show('home');
+  show(S.av===null?'pick':'home');
  }catch(e){console.error(e);$('#err').textContent='Không vào được. Kiểm tra lớp, PIN và mạng.'}
 };
 </script>
