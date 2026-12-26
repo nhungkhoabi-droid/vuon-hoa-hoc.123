@@ -23,7 +23,13 @@ button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:9px 16px;
 <main>
 <h1>Trang giáo viên</h1>
 <p><button id="dn">Đăng nhập Google</button></p>
-<section>
+<section id="qt" hidden>
+<h2>Quản trị: giáo viên được cấp quyền</h2>
+<input id="mail" type="email" placeholder="Gmail của giáo viên" aria-label="Gmail giáo viên">
+<button id="them">Cấp quyền</button><button id="thu">Thu quyền</button>
+<p id="dsgv"></p>
+</section>
+<section id="s1" hidden>
 <h2>1. Phòng lớp</h2>
 <input id="lop" placeholder="Tên lớp, ví dụ 12A1" aria-label="Tên lớp">
 <button id="tao">Tạo phòng</button>
@@ -58,15 +64,33 @@ const auth=getAuth(app),db=getFirestore(app);
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 const $=s=>document.querySelector(s),say=t=>$('#msg').textContent=t;
 const esc=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
-const PRICE={ao1:50,ao2:200,g1:30,g2:100,x1:150,x2:400,x3:1000,n1:300,n2:1500,n3:3000};
-let R='',HS=[],table=[];
+const PRICE={ao1:50,ao2:200,g1:30,g2:100,x1:150,x2:400,x3:1000,n1:300,n2:1500,n3:3000,vay1:600,vay2:700,vay3:1500,vay4:1200,vay5:900,vay6:1000};
+const ADMIN='nhungkhoabi@gmail.com';
+let R='',HS=[],table=[],ME='';
 const at=(...p)=>doc(db,'rooms',R,...p),col=(...p)=>collection(db,'rooms',R,...p);
 const run=f=>async()=>{try{await f()}catch(e){console.error(e);say('Lỗi: '+e.code+'. Kiểm tra quy tắc Firestore và email giáo viên.')}};
 $('#ngay').value=today();
 $('#dn').onclick=run(()=>signInWithPopup(auth,new GoogleAuthProvider()));
-onAuthStateChanged(auth,u=>{if(u&&u.email)run(async()=>{$('#dn').textContent=u.email;await rooms();say('Đã đăng nhập.')})()});
+onAuthStateChanged(auth,u=>{if(u&&u.email)run(async()=>{
+ ME=u.email.toLowerCase();$('#dn').textContent=ME;
+ const admin=ME===ADMIN;
+ if(!admin&&!(await getDoc(doc(db,'gvs',ME))).exists())return say('Gmail này chưa được cấp quyền giáo viên.');
+ $('#qt').hidden=!admin;$('#s1').hidden=false;
+ if(admin)await teachers();
+ await rooms();say('Đã đăng nhập.')})()});
+async function teachers(){
+ $('#dsgv').textContent=(await getDocs(collection(db,'gvs'))).docs.map(d=>d.id).join(', ')||'Chưa cấp cho ai.';
+}
+const setTeacher=on=>run(async()=>{
+ const m=$('#mail').value.trim().toLowerCase();
+ if(!m.includes('@'))return say('Nhập đúng địa chỉ Gmail.');
+ await (on?setDoc(doc(db,'gvs',m),{on:true}):deleteDoc(doc(db,'gvs',m)));
+ $('#mail').value='';await teachers();say((on?'Đã cấp quyền cho ':'Đã thu quyền của ')+m);
+});
+$('#them').onclick=setTeacher(true);$('#thu').onclick=setTeacher(false);
 async function rooms(){
- const l=(await getDocs(collection(db,'rooms'))).docs.map(d=>d.id);
+ const all=collection(db,'rooms');
+ const l=(await getDocs(ME===ADMIN?all:query(all,where('owner','==',ME)))).docs.map(d=>d.id);
  if(!l.includes(R))R=l[0]||'';
  $('#phong').innerHTML=l.map(k=>`<option ${k===R?'selected':''}>${esc(k)}</option>`).join('');
  $('#body').hidden=!R;if(R)await load();
@@ -93,7 +117,9 @@ async function board(){
 $('#tao').onclick=run(async()=>{
  const n=$('#lop').value.trim().toUpperCase();
  if(!n||n.includes('/'))return say('Tên lớp không được trống hoặc có dấu /');
- await setDoc(doc(db,'rooms',n),{name:n});R=n;$('#lop').value='';await rooms();say('Đã tạo phòng '+n);
+ const old=await getDoc(doc(db,'rooms',n));
+ if(old.exists()&&old.data().owner!==ME&&ME!==ADMIN)return say('Tên lớp này giáo viên khác đã dùng.');
+ if(!old.exists())await setDoc(doc(db,'rooms',n),{name:n,owner:ME});R=n;$('#lop').value='';await rooms();say('Đã tạo phòng '+n);
 });
 $('#phong').onchange=run(async()=>{R=$('#phong').value;await load()});
 $('#ngay').onchange=run(loadQ);

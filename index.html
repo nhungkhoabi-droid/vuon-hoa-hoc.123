@@ -32,7 +32,7 @@ canvas{width:100%;height:60vh;min-height:360px;border-radius:20px;touch-action:n
 input{font:inherit;padding:10px;border-radius:12px;border:2px solid var(--leaf);background:var(--card);color:var(--ink);max-width:60%}
 .row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.row button{background:var(--card);color:var(--ink);padding:8px}
 .row small{display:block;font:600 .75rem "Be Vietnam Pro",sans-serif}.ic{font-size:2.4rem}#own .ic{font-size:2rem}
-#tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
 #tabs button{padding:8px 2px;font-size:.95rem;background:var(--card);color:var(--ink)}
 #tabs button[aria-selected=true]{background:var(--gold);color:#4a3200}
 #banner{border-radius:20px;color:#fff;padding:8px;margin:14px 0;box-shadow:0 6px 16px #0003}#banner h2,#banner p{margin:2px}
@@ -43,6 +43,7 @@ input{font:inherit;padding:10px;border-radius:12px;border:2px solid var(--leaf);
 .stage{width:100%;aspect-ratio:1;display:grid;place-items:center;border-radius:12px;background:radial-gradient(circle,#fff 20%,#cfe9ff)}
 .stage .ic{font-size:4.5rem}.stage img{height:100%;width:100%;object-fit:contain;aspect-ratio:auto}
 .price{background:var(--gold);color:#4a3200;border-radius:99px;padding:2px 14px}
+#tabs button{font-size:.8rem!important}#own img{display:inline-block;width:110px;aspect-ratio:auto;vertical-align:middle}
 </style>
 </head>
 <body>
@@ -88,7 +89,7 @@ const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4)
 const $=s=>document.querySelector(s);
 let S={av:null,gold:0,own:[],name:'',right:0,n:0},R='',P='',Q=[];
 const at=(...p)=>doc(db,'rooms',R,...p),col=(...p)=>collection(db,'rooms',R,...p);
-const save=()=>updateDoc(at('students',P),{av:S.av,nick:S.name,own:S.own}).catch(()=>alert('Chưa lưu được, em kiểm tra mạng.'));
+const save=()=>updateDoc(at('students',P),{av:S.av,nick:S.name,own:S.own,wear:S.wear}).catch(()=>alert('Chưa lưu được, em kiểm tra mạng.'));
 
 const N=30,NAM=14;
 const tenNV=n=>n<NAM?'Nam '+(n+1):'Nữ '+(n-NAM+1);
@@ -123,13 +124,26 @@ const SHOP={'Trang phục':[['ao1','👕','Áo khoác thể thao',50],['ao2','�
 'Giày dép':[['g1','👟','Giày thể thao',30],['g2','🥾','Bốt thám hiểm',100]],
 'Xe':[['x1','🚲','Xe đạp',150],['x2','🛵','Xe máy điện',400],['x3','🚗','Ô tô',1000]],
 'Nhà':[['n1','🏕️','Lều cắm trại',300],['n2','🏡','Nhà vườn',1500],['n3','🏰','Lâu đài',3000]]};
+SHOP['Cao cấp']=[['Váy Rừng Ngọc Lục',600],['Váy Sương Lam',700],['Váy Đêm Hoàng Gia',1500],['Váy Tiên Tử Tử Đằng',1200],['Váy Ngọc Trai Bình Minh',900],['Váy Hồng Ngọc',1000]].map(([n,p],i)=>Object.assign(['vay'+(i+1),'👗',n,p],{img:`vay${i+1}.webp`}));
 const pic=it=>it.img?`<img src="${it.img}" alt="">`:`<span class="ic">${it[1]}</span>`;
 function drawOwn(){
  const have=Object.values(SHOP).flat().filter(it=>(S.own||[]).includes(it[0]));
- $('#own').innerHTML=have.length?have.map(it=>pic(it)).join(' '):'Chưa có đồ nào. Chơi để tích vàng nhé!';
+ const box=$('#own');box.innerHTML=have.length?'':'Chưa có đồ nào. Chơi để tích vàng nhé!';
+ const girl=S.av>=NAM;
+ for(const it of have){
+  const d=document.createElement('div');d.innerHTML=pic(it);
+  if(it[0].startsWith('vay')){
+   const b=document.createElement('button'),on=S.wear===it[0];
+   b.textContent=!girl?'Chỉ dành cho nhân vật nữ':on?'Cởi ra':'Mặc';b.disabled=!girl;
+   b.onclick=()=>{S.wear=on?'':it[0];save();drawOwn()};d.append(b);
+  }
+  box.append(d);
+ }
+ $('#me').innerHTML=S.wear&&girl?`<img src="${S.wear}.webp" alt="${tenNV(S.av)}">`:avatar(S.av);
 }
 let tab='Trang phục';
 const LOOK={'Trang phục':['Shop Trang Phục','Mặc đẹp, tự tin tỏa sáng','#ff6fa5','#8e5bd9'],
+'Cao cấp':['Thời Trang Cao Cấp','Dạ hội lộng lẫy dưới ánh trăng','#3a2a7a','#a4305f'],
 'Giày dép':['Shop Giày Dép','Bước chân nhà vô địch','#ff9f1c','#ff5a5f'],
 'Xe':['Shop Xe','Phóng nhanh tới đỉnh bảng vàng','#1fb6d9','#2f4f8f'],
 'Nhà':['Shop Nhà','Xây tổ ấm trong mơ','#2bae66','#14665a']};
@@ -144,6 +158,7 @@ function drawShop(){
  $('#banner').innerHTML=`<h2>${title}</h2><p>${sub}</p>`;
  const box=$('#items');box.innerHTML='<div class="row"></div>';
  for(const it of SHOP[tab]){
+  if(it[0].startsWith('vay')&&S.av<NAM){box.firstChild.textContent='Trang phục nam đang được may, em chờ nhé!';continue}
   const [id,,name,price]=it,has=(S.own||[]).includes(id),b=document.createElement('button'),[r,col]=rank(price);
   b.style.borderColor=col;
   b.innerHTML=`<em style="background:${col}">${r}</em><div class="stage">${pic(it)}</div><b>${name}</b><span class="price">${has?'✓ Đã có':price+' vàng'}</span>`;
@@ -151,7 +166,7 @@ function drawShop(){
   b.onclick=()=>{
    if(S.gold<price){$('#msg').textContent=`Còn thiếu ${price-S.gold} vàng để mua ${name}.`;return}
    if(b.dataset.ok!=='1'){b.dataset.ok='1';$('#msg').textContent=`Chạm lần nữa để mua ${name}.`;return}
-   S.gold-=price;S.own=[...(S.own||[]),id];save();show('shop');$('#msg').textContent='Đã mua '+name+'!';
+   S.gold-=price;S.own=[...(S.own||[]),id];save();show('shop');$('#msg').textContent=id.startsWith('vay')?'Đã mua '+name+'! Về nhà bấm Mặc nhé.':'Đã mua '+name+'!';
   };
   box.firstChild.append(b);
  }
@@ -225,7 +240,7 @@ $('#vao').onclick=async()=>{
   await Promise.all(ans.docs.map(async d=>{done.add(d.id);const k=await getDoc(at('key',d.id));if(k.data()?.a===d.data().c)right++}));
   Q=(await getDocs(query(col('q'),where('day','==',today())))).docs.map(d=>({id:d.id,...d.data()})).filter(x=>!done.has(x.id));
   const own=me.own||[],spent=Object.values(SHOP).flat().filter(x=>own.includes(x[0])).reduce((t,x)=>t+x[3],0);
-  S={av:me.av??null,name:me.nick||'',own,right,gold:right*10-spent};
+  S={wear:me.wear||'',av:me.av??null,name:me.nick||'',own,right,gold:right*10-spent};
   $('#err').textContent='';
   if(S.av===null){await markTaken();show('pick')}else show('home');
  }catch(e){console.error(e);$('#err').textContent='Không vào được. Kiểm tra lớp, PIN và mạng.'}
